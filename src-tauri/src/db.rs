@@ -243,6 +243,11 @@ impl DbState {
         )
         .map_err(|e| e.to_string())?;
         conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('mute_after_goal', '1')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
             "INSERT OR IGNORE INTO settings(key, value) VALUES ('ai_base_url', '')",
             [],
         )

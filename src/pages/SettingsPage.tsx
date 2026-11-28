@@ -33,8 +33,9 @@ export function SettingsPage({
   const [goalInput, setGoalInput] = useState(String(dailyGoal));
   const [savedMsg, setSavedMsg] = useState(false);
 
-  // Close-to-tray
+  // Close-to-tray & mute-after-goal
   const [closeToTray, setCloseToTray] = useState(true);
+  const [muteAfterGoal, setMuteAfterGoal] = useState(true);
 
   // AI settings
   const [aiBaseUrl, setAiBaseUrl] = useState("");
@@ -65,6 +66,7 @@ export function SettingsPage({
       api.getResourceStatus(),
     ]);
     setCloseToTray((settings.close_to_tray ?? "1") === "1");
+    setMuteAfterGoal((settings.mute_after_goal ?? "1") !== "0");
     setAiBaseUrl(settings.ai_base_url ?? "");
     setAiApiKey(settings.ai_api_key ?? "");
     setAiModel(settings.ai_model ?? "");
@@ -88,6 +90,12 @@ export function SettingsPage({
     const next = !closeToTray;
     setCloseToTray(next);
     await api.setSetting("close_to_tray", next ? "1" : "0");
+  };
+
+  const handleToggleMuteAfterGoal = async () => {
+    const next = !muteAfterGoal;
+    setMuteAfterGoal(next);
+    await api.setSetting("mute_after_goal", next ? "1" : "0");
   };
 
   const handleSaveAi = async () => {
@@ -211,6 +219,34 @@ export function SettingsPage({
               className="shrink-0 rounded-lg px-3 py-1 text-[12px] font-semibold"
             >
               {closeToTray ? "已开启" : "已关闭"}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 font-medium">
+                <span>今日达标后自动免打扰</span>
+                {muteAfterGoal &&
+                  overview &&
+                  overview.today_done >= overview.daily_goal && (
+                    <span className="font-mono-num rounded bg-[var(--guess-bg)] px-1.5 py-0.5 text-[11px] font-normal text-[var(--guess-fg)]">
+                      今日已达标 ({overview.today_done}/{overview.daily_goal}) · 当前静默中
+                    </span>
+                  )}
+              </div>
+              <div className="text-[11.5px] text-[var(--text-muted)]">
+                开启后今日刷题达到每日目标即不再弹窗；关闭后达标仍按定时规则继续提醒，促进多学
+              </div>
+            </div>
+            <button
+              onClick={() => void handleToggleMuteAfterGoal()}
+              style={{
+                backgroundColor: muteAfterGoal ? "var(--accent-bg)" : "var(--bg-subtle)",
+                color: muteAfterGoal ? "var(--accent-fg)" : "var(--text-secondary)",
+              }}
+              className="shrink-0 rounded-lg px-3 py-1 text-[12px] font-semibold"
+            >
+              {muteAfterGoal ? "已开启" : "已关闭"}
             </button>
           </div>
 
@@ -409,7 +445,7 @@ export function SettingsPage({
           <div>
             <div className="text-[14px] font-medium">每日刷题目标</div>
             <div className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-              今日完成数达标后，当日定时提醒将自动免打扰
+              开启「今日达标后自动免打扰」时，达标后当日定时提醒自动静默
             </div>
           </div>
           <div className="flex items-center gap-2">

@@ -430,7 +430,15 @@ fn check_and_fire(app: &AppHandle) {
         let now_str = now_iso();
         let cur_hhmm = now_hhmm();
 
-        // Check daily goal mute
+        // Check daily goal mute (controlled by `mute_after_goal`, default enabled)
+        let mute_after_goal: bool = conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'mute_after_goal'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .map(|v| v != "0")
+            .unwrap_or(true);
         let daily_goal: i64 = conn
             .query_row(
                 "SELECT value FROM settings WHERE key = 'daily_goal'",
@@ -447,7 +455,7 @@ fn check_and_fire(app: &AppHandle) {
                 |r| r.get(0),
             )
             .unwrap_or(0);
-        if today_done >= daily_goal {
+        if mute_after_goal && today_done >= daily_goal {
             return;
         }
 
