@@ -32,13 +32,22 @@ export function MockExamPage({
   onOpenReviewSession,
 }: MockExamPageProps) {
   const [sessions, setSessions] = useState<MockSessionSummaryDto[]>([]);
+  const [availableTests, setAvailableTests] = useState<number[]>(
+    Array.from({ length: 10 }, (_, i) => i + 1)
+  );
   const [selectedTest, setSelectedTest] = useState(1);
   const [report, setReport] = useState<MockReportDto | null>(initialReport);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const list = await api.listMockSessions();
+    const [list, tests] = await Promise.all([
+      api.listMockSessions(),
+      api.listTestsProgress(),
+    ]);
     setSessions(list);
+    if (tests.length > 0) {
+      setAvailableTests(tests.map((t) => t.test_no));
+    }
   }, []);
 
   useEffect(() => {
@@ -278,9 +287,11 @@ export function MockExamPage({
               </p>
 
               <div className="mt-4">
-                <div className="mb-1.5 text-[12px] text-[var(--text-muted)]">选择试卷：</div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                <div className="mb-1.5 text-[12px] text-[var(--text-muted)]">
+                  选择试卷（共 {availableTests.length} 套：T01–10 经典真题 · T11–14 全真四套 · T15–24 全真模拟）：
+                </div>
+                <div className="grid max-h-36 grid-cols-6 gap-1.5 overflow-y-auto pr-1">
+                  {availableTests.map((n) => (
                     <button
                       key={n}
                       onClick={() => setSelectedTest(n)}

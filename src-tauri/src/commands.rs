@@ -1786,7 +1786,7 @@ pub fn start_mock_session(
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
 
     let (mode, title, duration_ms, qids): (&str, String, i64, Vec<String>) = if spec == "full" {
-        let tno = test_no.unwrap_or(1).clamp(1, 10);
+        let tno = test_no.unwrap_or(1).max(1);
         let mut stmt = conn
             .prepare("SELECT id FROM bank.questions WHERE test_no = ?1 ORDER BY q_no ASC")
             .map_err(|e| e.to_string())?;

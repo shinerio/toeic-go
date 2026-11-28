@@ -22,12 +22,26 @@ export function HomePage({
   onStartWrongReview,
 }: HomePageProps) {
   const [tab, setTab] = useState<"set" | "drill">("set");
+  const [setSeries, setSetSeries] = useState<"all" | "classic" | "four" | "mock">("all");
   const [drillPart, setDrillPart] = useState<number>(5);
   const [drillCategory, setDrillCategory] = useState<string>("");
   const [drillCount, setDrillCount] = useState<number>(10);
   const [busy, setBusy] = useState(false);
 
   const partCategories = categories.filter((c) => c.part === drillPart);
+  const maxTestNo = tests.reduce((m, t) => Math.max(m, t.test_no), 10);
+  const filteredTests = tests.filter((t) => {
+    if (setSeries === "classic") return t.test_no <= 10;
+    if (setSeries === "four") return t.test_no >= 11 && t.test_no <= 14;
+    if (setSeries === "mock") return t.test_no >= 15;
+    return true;
+  });
+
+  const testSeriesBadge = (tno: number): string => {
+    if (tno <= 10) return "经典真题";
+    if (tno <= 14) return "全真四套";
+    return "全真模拟";
+  };
 
   const runAction = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -138,7 +152,7 @@ export function HomePage({
             }}
             className="rounded-lg border border-[var(--border-subtle)] px-4 py-1.5 text-[13px] font-medium transition-colors"
           >
-            按套刷题 (Test 01 – 10)
+            按套刷题 (Test 01 – {String(maxTestNo).padStart(2, "0")})
           </button>
           <button
             onClick={() => setTab("drill")}
@@ -154,24 +168,55 @@ export function HomePage({
 
         {/* Set Mode Grid */}
         {tab === "set" ? (
-          <div className="grid grid-cols-2 gap-3.5">
-            {tests.map((t) => {
-              const pct = Math.round((t.done / Math.max(1, t.total)) * 100);
-              const acc = t.done > 0 ? Math.round((t.correct / t.done) * 100) : null;
-              return (
-                <div
-                  key={t.test_no}
-                  className="group rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--border-strong)]"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-mono-num text-[15px] font-semibold">
-                        Test {String(t.test_no).padStart(2, "0")}
-                      </span>
-                      <span className="font-mono-num text-[12px] text-[var(--text-muted)]">
-                        {t.done} / {t.total}
-                      </span>
-                    </div>
+          <div className="space-y-3.5">
+            {tests.length > 10 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "all", label: `全部套卷 (${tests.length})` },
+                    { id: "classic", label: "经典真题 (T01–10)" },
+                    { id: "four", label: "全真四套 (T11–14)" },
+                    { id: "mock", label: `全真模拟 (T15–${String(maxTestNo).padStart(2, "0")})` },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => setSetSeries(opt.id)}
+                    style={{
+                      backgroundColor:
+                        setSeries === opt.id ? "var(--accent-bg)" : "var(--bg-surface)",
+                      color:
+                        setSeries === opt.id ? "var(--accent-fg)" : "var(--text-secondary)",
+                    }}
+                    className="rounded-lg border border-[var(--border-subtle)] px-3 py-1 text-[12px] font-medium transition-colors"
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3.5">
+              {filteredTests.map((t) => {
+                const pct = Math.round((t.done / Math.max(1, t.total)) * 100);
+                const acc = t.done > 0 ? Math.round((t.correct / t.done) * 100) : null;
+                return (
+                  <div
+                    key={t.test_no}
+                    className="group rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--border-strong)]"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono-num text-[15px] font-semibold">
+                          Test {String(t.test_no).padStart(2, "0")}
+                        </span>
+                        <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-secondary)]">
+                          {testSeriesBadge(t.test_no)}
+                        </span>
+                        <span className="font-mono-num text-[12px] text-[var(--text-muted)]">
+                          {t.done} / {t.total}
+                        </span>
+                      </div>
                     {acc !== null && (
                       <span
                         style={{
@@ -223,6 +268,7 @@ export function HomePage({
                 </div>
               );
             })}
+            </div>
           </div>
         ) : (
           /* Drill Mode */
@@ -234,9 +280,21 @@ export function HomePage({
               </div>
               <div className="grid grid-cols-3 gap-3">
                 {[
-                  { p: 5, title: "Part 5 · 词法单句", desc: "380 题 · 极速键盘流" },
-                  { p: 6, title: "Part 6 · 篇章填空", desc: "296 题 · 整篇不拆散" },
-                  { p: 7, title: "Part 7 · 阅读理解", desc: "638 题 · 文本+原书页图" },
+                  {
+                    p: 5,
+                    title: "Part 5 · 词法单句",
+                    desc: `${categories.filter((c) => c.part === 5).reduce((s, c) => s + c.total, 0)} 题 · 极速键盘流`,
+                  },
+                  {
+                    p: 6,
+                    title: "Part 6 · 篇章填空",
+                    desc: `${categories.filter((c) => c.part === 6).reduce((s, c) => s + c.total, 0)} 题 · 整篇不拆散`,
+                  },
+                  {
+                    p: 7,
+                    title: "Part 7 · 阅读理解",
+                    desc: `${categories.filter((c) => c.part === 7).reduce((s, c) => s + c.total, 0)} 题 · 文本+原书页图`,
+                  },
                 ].map((item) => {
                   const active = drillPart === item.p;
                   return (

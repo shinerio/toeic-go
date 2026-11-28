@@ -93,7 +93,7 @@ cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo
 
 1. **静态只读库 `resources/bank.db`**：
    - 通过 `ATTACH DATABASE ... AS bank` 只读挂载。
-   - 包含 `questions`（1,346 题：Test 01–10 为 `test_no = 1..10`，补充拓展题池为 `test_no = 0`）、`passages`（260 篇）、`dict_entries`（57,502 词）、`core_vocab`（6,230 词）。
+   - 包含 `questions`（3,506 题：Test 01–24 为 `test_no = 1..24`，补充拓展题池为 `test_no = 0`）、`passages`（651 篇）、`dict_entries`（57,502 词）、`core_vocab`（6,230 词）。
    - **禁止**把用户状态写入 `bank.db`。
 2. **动态用户库 `data/user.db`**：
    - 永远定位在 `current_exe().parent()/data/user.db`（开发模式自动回退到项目根目录），开启 WAL 模式与外键约束。
