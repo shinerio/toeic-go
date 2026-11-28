@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Default capability for TOEIC Go windows","local":true,"windows":["main","reminder-popup"],"permissions":["core:default"]}}

@@ -1,0 +1,27 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+src-tauri/target/
+.uv-cache/
+__pycache__/
+*.pyc
+
+# Private user data (NEVER commit or distribute)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Large offline assets & compiled static resources (distributed via GitHub Releases)
+assets/
+resources/
+release/
+scripts/pipeline/cache/
+scripts/pipeline/build_report.json
+*.zip
+
+# Logs & local editor artifacts
+*.log
+.workbuddy/
+.DS_Store
+Thumbs.db

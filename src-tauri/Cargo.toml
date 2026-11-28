@@ -1,0 +1,27 @@
+[package]
+name = "toeic-go"
+version = "0.2.0"
+description = "Windows portable TOEIC Reading prep client"
+authors = ["self"]
+edition = "2021"
+
+[lib]
+name = "toeic_go_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+chrono = { version = "0.4", features = ["clock"] }
+uuid = { version = "1", features = ["v4"] }
+tokio = { version = "1", features = ["time", "rt-multi-thread", "sync"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
+futures-util = "0.3"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

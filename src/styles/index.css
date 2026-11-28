@@ -1,0 +1,312 @@
+@import "tailwindcss";
+
+/* UI Design Spec v1.0: Warm Charcoal Monochrome */
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #141413;
+  --bg-sidebar: #111110;
+  --bg-surface: #1c1b19;
+  --bg-elevated: #252421;
+  --bg-subtle: #201f1c;
+
+  --border-subtle: #2a2925;
+  --border-strong: #3d3b36;
+
+  --text-primary: #f3f2ee;
+  --text-secondary: #a3a096;
+  --text-muted: #6e6b63;
+
+  --accent-bg: #f3f2ee;
+  --accent-fg: #141413;
+  --accent-hover: #e2e0d8;
+  --selection-bg: rgba(243, 242, 238, 0.08);
+
+  --correct-fg: #34d399;
+  --correct-bg: rgba(52, 211, 153, 0.1);
+  --correct-border: rgba(52, 211, 153, 0.35);
+
+  --wrong-fg: #f87171;
+  --wrong-bg: rgba(248, 113, 113, 0.1);
+  --wrong-border: rgba(248, 113, 113, 0.35);
+
+  --guess-fg: #fbbf24;
+  --guess-bg: rgba(251, 191, 36, 0.1);
+  --guess-border: rgba(251, 191, 36, 0.35);
+}
+
+[data-theme="light"] {
+  --bg-canvas: #f7f6f2;
+  --bg-sidebar: #f0eee8;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #efece4;
+
+  --border-subtle: #e5e2d9;
+  --border-strong: #c9c4b8;
+
+  --text-primary: #1c1917;
+  --text-secondary: #635f58;
+  --text-muted: #99948a;
+
+  --accent-bg: #1c1917;
+  --accent-fg: #f7f6f2;
+  --accent-hover: #332f2b;
+  --selection-bg: rgba(28, 25, 23, 0.05);
+
+  --correct-fg: #15803d;
+  --correct-bg: #ecfdf5;
+  --correct-border: #86efac;
+
+  --wrong-fg: #dc2626;
+  --wrong-bg: #fef2f2;
+  --wrong-border: #fca5a5;
+
+  --guess-fg: #b45309;
+  --guess-bg: #fffbeb;
+  --guess-border: #fcd34d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: "Inter", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: text;
+}
+
+button,
+nav,
+aside {
+  user-select: none;
+}
+
+.selectable-text {
+  user-select: text;
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.kbd-cap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-family: "JetBrains Mono", "Cascadia Mono", monospace;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+/* Smart dark-mode page image filters */
+.page-img-dark-invert {
+  filter: invert(0.9) hue-rotate(180deg) contrast(1.06);
+}
+
+.page-img-soft-dim {
+  filter: brightness(0.82) contrast(1.05);
+}
+
+.page-img-original {
+  filter: none;
+}
+
+/* Warm Charcoal Monochrome Markdown Typography (.md-prose) */
+.md-prose {
+  color: var(--text-primary);
+  font-size: 14.5px;
+  line-height: 1.8;
+}
+
+.md-prose-compact {
+  font-size: 13.5px;
+  line-height: 1.72;
+}
+
+.md-prose > *:first-child {
+  margin-top: 0;
+}
+
+.md-prose > *:last-child {
+  margin-bottom: 0;
+}
+
+.md-prose h1 {
+  font-size: 1.45em;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.85em 0;
+  padding-bottom: 0.45em;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.md-prose h2 {
+  font-size: 1.18em;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 1.6em 0 0.65em 0;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.md-prose h3 {
+  font-size: 1.04em;
+  font-weight: 600;
+  margin: 1.25em 0 0.45em 0;
+  color: var(--text-primary);
+}
+
+.md-prose p {
+  margin: 0.65em 0;
+  color: var(--text-primary);
+}
+
+.md-prose strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.md-prose ul,
+.md-prose ol {
+  margin: 0.6em 0;
+  padding-left: 1.4em;
+}
+
+.md-prose ul {
+  list-style-type: disc;
+}
+
+.md-prose ol {
+  list-style-type: decimal;
+}
+
+.md-prose li {
+  margin: 0.3em 0;
+}
+
+.md-prose li::marker {
+  color: var(--text-muted);
+}
+
+.md-prose blockquote {
+  margin: 0.85em 0;
+  padding: 0.65em 1em;
+  border-left: 3px solid var(--border-strong);
+  background: var(--bg-surface);
+  border-radius: 0 8px 8px 0;
+  color: var(--text-secondary);
+}
+
+.md-prose blockquote p {
+  margin: 0.25em 0;
+  color: var(--text-secondary);
+}
+
+.md-prose code {
+  font-family: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+  font-size: 0.88em;
+  padding: 0.14em 0.42em;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.md-prose pre {
+  margin: 0.9em 0;
+  padding: 0.85em 1em;
+  border-radius: 10px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-subtle);
+  overflow-x: auto;
+}
+
+.md-prose pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-size: 0.86em;
+}
+
+.md-prose table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 1em 0;
+  font-size: 0.92em;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.md-prose thead {
+  background: var(--bg-subtle);
+}
+
+.md-prose th {
+  text-align: left;
+  font-weight: 600;
+  padding: 0.6em 0.85em;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.md-prose td {
+  padding: 0.55em 0.85em;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  vertical-align: top;
+}
+
+.md-prose tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.md-prose tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.md-prose hr {
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  margin: 1.4em 0;
+}

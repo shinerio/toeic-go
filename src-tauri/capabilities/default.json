@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for TOEIC Go windows",
+  "windows": ["main", "reminder-popup"],
+  "permissions": [
+    "core:default"
+  ]
+}
