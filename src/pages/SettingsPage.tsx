@@ -155,10 +155,12 @@ export function SettingsPage({
 
   const handleImportResources = async () => {
     setResMsg(null);
+    setResImporting(true);
     try {
       const chosen = await api.pickResourcesZip();
-      if (!chosen) return;
-      setResImporting(true);
+      if (!chosen) {
+        return;
+      }
       setResMsg("正在校验并覆盖素材包，请稍候…");
       const next = await api.importResourcesZip(chosen);
       setResStatus(next);

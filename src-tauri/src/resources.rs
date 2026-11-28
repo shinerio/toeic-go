@@ -3,7 +3,7 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -13,6 +13,96 @@ use crate::paths::AppPaths;
 
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct OpenFileNameW {
+    l_struct_size: u32,
+    hwnd_owner: isize,
+    h_instance: isize,
+    lpstr_filter: *const u16,
+    lpstr_custom_filter: *mut u16,
+    n_max_cust_filter: u32,
+    n_filter_index: u32,
+    lpstr_file: *mut u16,
+    n_max_file: u32,
+    lpstr_file_title: *mut u16,
+    n_max_file_title: u32,
+    lpstr_initial_dir: *const u16,
+    lpstr_title: *const u16,
+    flags: u32,
+    n_file_offset: u16,
+    n_file_extension: u16,
+    lpstr_def_ext: *const u16,
+    l_cust_data: isize,
+    lpfn_hook: isize,
+    lp_template_name: *const u16,
+    pv_reserved: *mut std::ffi::c_void,
+    dw_reserved: u32,
+    flags_ex: u32,
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "comdlg32")]
+extern "system" {
+    fn GetOpenFileNameW(lpofn: *mut OpenFileNameW) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+fn open_native_zip_dialog(hwnd_owner: isize) -> Option<String> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+
+    let filter: Vec<u16> = "素材压缩包 (*.zip)\0*.zip\0所有文件 (*.*)\0*.*\0\0"
+        .encode_utf16()
+        .collect();
+    let title: Vec<u16> = "选择 TOEIC Go 素材包 (resources.zip)\0"
+        .encode_utf16()
+        .collect();
+    let mut file_buf = vec![0u16; 32768];
+
+    // OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
+    const OFN_FLAGS: u32 = 0x0008_0000 | 0x0000_1000 | 0x0000_0800 | 0x0000_0008;
+
+    let mut ofn = OpenFileNameW {
+        l_struct_size: std::mem::size_of::<OpenFileNameW>() as u32,
+        hwnd_owner,
+        h_instance: 0,
+        lpstr_filter: filter.as_ptr(),
+        lpstr_custom_filter: std::ptr::null_mut(),
+        n_max_cust_filter: 0,
+        n_filter_index: 1,
+        lpstr_file: file_buf.as_mut_ptr(),
+        n_max_file: file_buf.len() as u32,
+        lpstr_file_title: std::ptr::null_mut(),
+        n_max_file_title: 0,
+        lpstr_initial_dir: std::ptr::null(),
+        lpstr_title: title.as_ptr(),
+        flags: OFN_FLAGS,
+        n_file_offset: 0,
+        n_file_extension: 0,
+        lpstr_def_ext: std::ptr::null(),
+        l_cust_data: 0,
+        lpfn_hook: 0,
+        lp_template_name: std::ptr::null(),
+        pv_reserved: std::ptr::null_mut(),
+        dw_reserved: 0,
+        flags_ex: 0,
+    };
+
+    let ok = unsafe { GetOpenFileNameW(&mut ofn) };
+    if ok == 0 {
+        return None;
+    }
+    let len = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
+    if len == 0 {
+        return None;
+    }
+    let path = OsString::from_wide(&file_buf[..len])
+        .to_string_lossy()
+        .into_owned();
+    Some(path)
+}
 
 #[derive(Serialize, Clone)]
 pub struct ResourceStatusDto {
@@ -80,36 +170,23 @@ pub fn get_resource_status(
 }
 
 #[tauri::command]
-pub async fn pick_resources_zip() -> Result<Option<String>, String> {
-    tokio::task::spawn_blocking(|| {
-        let script = r#"
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-Add-Type -AssemblyName System.Windows.Forms
-$dlg = New-Object System.Windows.Forms.OpenFileDialog
-$dlg.Title = '选择 TOEIC Go 素材包 (resources.zip)'
-$dlg.Filter = '素材压缩包 (*.zip)|*.zip|所有文件 (*.*)|*.*'
-$dlg.Multiselect = $false
-if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-    Write-Output $dlg.FileName
-}
-"#;
-        let mut cmd = Command::new("powershell");
-        cmd.args(["-NoProfile", "-STA", "-NonInteractive", "-Command", script]);
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(CREATE_NO_WINDOW);
+pub async fn pick_resources_zip(app: AppHandle) -> Result<Option<String>, String> {
+    #[cfg(target_os = "windows")]
+    let hwnd_owner: isize = app
+        .get_webview_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map(|h| h.0 as isize)
+        .unwrap_or(0);
 
-        let output = cmd
-            .output()
-            .map_err(|e| format!("打开系统文件选择器失败: {}", e))?;
-        if !output.status.success() {
-            let err = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("文件选择器异常: {}", err.trim()));
+    tokio::task::spawn_blocking(move || {
+        #[cfg(target_os = "windows")]
+        {
+            Ok(open_native_zip_dialog(hwnd_owner))
         }
-        let chosen = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if chosen.is_empty() {
-            Ok(None)
-        } else {
-            Ok(Some(chosen))
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = app;
+            Err("当前系统暂不支持原生文件选择器".to_string())
         }
     })
     .await
