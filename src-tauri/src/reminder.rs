@@ -408,13 +408,19 @@ fn check_and_fire(app: &AppHandle) {
         return;
     }
 
-    // Only fire background reminders when main window is hidden in system tray.
+    // Only fire background reminders when the main window is not being actively used:
+    // hidden in system tray, OR minimized to the taskbar (still visible to Windows,
+    // but the user is not interacting with the app).
     // Whenever the main window is visible on screen (browsing, practicing, mock exam, etc.), stay quiet.
-    let in_tray = app
+    let can_fire = app
         .get_webview_window("main")
-        .map(|w| !w.is_visible().unwrap_or(true))
+        .map(|w| {
+            let hidden_in_tray = !w.is_visible().unwrap_or(true);
+            let minimized_to_taskbar = w.is_minimized().unwrap_or(false);
+            hidden_in_tray || minimized_to_taskbar
+        })
         .unwrap_or(false);
-    if !in_tray {
+    if !can_fire {
         return;
     }
 
