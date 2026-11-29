@@ -9,7 +9,11 @@ use crate::db::DbState;
 use crate::paths::AppPaths;
 
 const BACKUP_FILENAME: &str = "toeic-go-backup.json";
-const BACKUP_README: &str = "README.md";
+// GitHub Gist uses the alphabetically first filename as the Gist's display title;
+// naming the summary file `toeic-go-backup` ensures it sorts before `toeic-go-backup.json`
+// so the Gist displays cleanly as `toeic-go-backup` instead of `README.md`.
+const BACKUP_SUMMARY_FILE: &str = "toeic-go-backup";
+const LEGACY_README_FILE: &str = "README.md";
 const GIST_DESCRIPTION: &str = "TOEIC Go 学习记录自动备份 (Git Gist)";
 
 const LOCAL_ONLY_SETTINGS: &[&str] = &[
@@ -588,29 +592,18 @@ async fn perform_gist_backup_internal(
     } else {
         compact
     };
-    let readme_content = build_readme_md(&snapshot);
+    let summary_content = build_readme_md(&snapshot);
 
     let client = build_github_client(&token)?;
-    let body = if existing_gist_id.is_empty() {
-        serde_json::json!({
+    let resp = if existing_gist_id.is_empty() {
+        let body = serde_json::json!({
             "description": GIST_DESCRIPTION,
             "public": false,
             "files": {
-                BACKUP_README: { "content": readme_content },
+                BACKUP_SUMMARY_FILE: { "content": summary_content },
                 BACKUP_FILENAME: { "content": json_content },
             }
-        })
-    } else {
-        serde_json::json!({
-            "description": GIST_DESCRIPTION,
-            "files": {
-                BACKUP_README: { "content": readme_content },
-                BACKUP_FILENAME: { "content": json_content },
-            }
-        })
-    };
-
-    let resp = if existing_gist_id.is_empty() {
+        });
         client
             .post("https://api.github.com/gists")
             .json(&body)
@@ -618,12 +611,38 @@ async fn perform_gist_backup_internal(
             .await
             .map_err(|e| format!("连接 GitHub Gist 失败: {}", e))?
     } else {
-        client
+        // Also delete legacy README.md if present so existing Gists rename to `toeic-go-backup`
+        let body_with_cleanup = serde_json::json!({
+            "description": GIST_DESCRIPTION,
+            "files": {
+                LEGACY_README_FILE: serde_json::Value::Null,
+                BACKUP_SUMMARY_FILE: { "content": summary_content },
+                BACKUP_FILENAME: { "content": json_content },
+            }
+        });
+        let first = client
             .patch(format!("https://api.github.com/gists/{}", existing_gist_id))
-            .json(&body)
+            .json(&body_with_cleanup)
             .send()
             .await
-            .map_err(|e| format!("更新 GitHub Gist 失败: {}", e))?
+            .map_err(|e| format!("更新 GitHub Gist 失败: {}", e))?;
+        if first.status().as_u16() == 422 {
+            let body_plain = serde_json::json!({
+                "description": GIST_DESCRIPTION,
+                "files": {
+                    BACKUP_SUMMARY_FILE: { "content": summary_content },
+                    BACKUP_FILENAME: { "content": json_content },
+                }
+            });
+            client
+                .patch(format!("https://api.github.com/gists/{}", existing_gist_id))
+                .json(&body_plain)
+                .send()
+                .await
+                .map_err(|e| format!("更新 GitHub Gist 失败: {}", e))?
+        } else {
+            first
+        }
     };
 
     let status = resp.status();
