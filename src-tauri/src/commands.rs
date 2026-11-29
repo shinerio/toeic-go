@@ -1291,6 +1291,12 @@ pub fn set_setting(
         "study_scope",
         "audio_autoplay",
         "audio_rate",
+        "flashcard_auto_pronounce",
+        "word_select_auto_pronounce",
+        "gist_token",
+        "gist_id",
+        "gist_auto_backup",
+        "gist_auto_interval_min",
     ]
     .into_iter()
     .collect();
