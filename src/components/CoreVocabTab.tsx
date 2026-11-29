@@ -207,7 +207,7 @@ export function CoreVocabTab({
         </div>
 
         {deckDone ? (
-          <div className="mx-auto max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 text-center">
+          <div className="surface-card mx-auto max-w-md rounded-2xl p-7 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--correct-bg)] text-[var(--correct-fg)]">
               <Trophy size={22} />
             </div>
@@ -340,7 +340,7 @@ export function CoreVocabTab({
                 borderColor: active ? "var(--text-primary)" : "var(--border-subtle)",
                 backgroundColor: active ? "var(--selection-bg)" : "var(--bg-surface)",
               }}
-              className="rounded-xl border p-3 text-left transition-colors hover:border-[var(--border-strong)]"
+              className="surface-card surface-card-hover rounded-xl p-3 text-left"
             >
               <div className="text-[12.5px] font-semibold">{s.label}</div>
               <div className="font-mono-num mt-1 text-[11.5px] text-[var(--text-muted)]">
@@ -358,7 +358,7 @@ export function CoreVocabTab({
       </div>
 
       {/* Filters & Flashcard CTA */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+      <div className="surface-card flex flex-wrap items-center justify-between gap-2.5 rounded-xl p-3">
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
@@ -437,7 +437,7 @@ export function CoreVocabTab({
             {items.map((item) => (
               <div
                 key={item.word_lower}
-                className="flex items-center justify-between gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 hover:border-[var(--border-strong)]"
+                className="surface-card surface-card-hover flex items-center justify-between gap-4 rounded-xl px-4 py-2.5"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

@@ -420,7 +420,7 @@ export function SettingsPage({
   return (
     <div className="flex h-full overflow-hidden">
       {/* Left Settings Category Rail */}
-      <aside className="w-56 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-6">
+      <aside className="glass-chrome w-56 shrink-0 border-r border-[var(--border-subtle)] px-4 py-6">
         <div className="px-2 pb-4">
           <h1 className="text-[18px] font-semibold tracking-tight">设置中心</h1>
           <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
@@ -1152,15 +1152,15 @@ export function SettingsPage({
                   <div>
                     <div className="text-[13.5px] font-medium">界面主题</div>
                     <div className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                      温润暗炭（默认护眼） / 纸墨浅色（强光环境）
+                      暗炭磨砂（默认暖炭玻璃） / 浅色磨砂（晨雾暖璃）
                     </div>
                   </div>
                   <SegmentedControl
                     value={theme}
                     onChange={onChangeTheme}
                     options={[
-                      { value: "dark", label: "温润暗炭" },
-                      { value: "light", label: "纸墨浅色" },
+                      { value: "dark", label: "暗炭磨砂" },
+                      { value: "light", label: "浅色磨砂" },
                     ]}
                   />
                 </div>

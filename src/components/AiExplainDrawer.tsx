@@ -159,10 +159,9 @@ export function AiExplainDrawer({
   return (
     <div
       style={{
-        backgroundColor: "var(--bg-sidebar)",
         borderLeft: "1px solid var(--border-strong)",
       }}
-      className="animate-slide-left fixed bottom-0 right-0 top-20 z-40 flex w-[430px] max-w-[90vw] flex-col shadow-2xl"
+      className="glass-drawer animate-slide-left fixed bottom-0 right-0 top-20 z-40 flex w-[430px] max-w-[90vw] flex-col"
     >
       {/* Header */}
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">
@@ -228,7 +227,7 @@ export function AiExplainDrawer({
           <div
             key={`${n.id}-${i}`}
             style={{
-              backgroundColor: n.role === "user" ? "var(--bg-elevated)" : "var(--bg-surface)",
+              backgroundColor: n.role === "user" ? "var(--bg-elevated)" : "var(--bg-reading)",
               borderColor: "var(--border-subtle)",
             }}
             className="rounded-xl border px-3.5 py-3"
@@ -260,7 +259,7 @@ export function AiExplainDrawer({
         ))}
 
         {streaming && (
-          <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-3">
+          <div className="glass-reading rounded-xl border border-[var(--border-strong)] px-3.5 py-3">
             <div className="mb-1 text-[11px] text-[var(--text-muted)]">AI 正在思考输出…</div>
             <MarkdownView content={streamingText || "…"} compact />
           </div>

@@ -234,7 +234,7 @@ export default function App() {
   // First-run onboarding when standalone exe launches without resources/
   if (resourceStatus && !resourceStatus.ready) {
     return (
-      <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <div className="app-glass-shell flex h-full w-full flex-col overflow-hidden text-[var(--text-primary)]">
         <TitleBar contextLabel="首次素材导入" showCommandTrigger={false} />
         <div className="min-h-0 flex-1">
           <ResourceSetupScreen status={resourceStatus} onImported={refreshData} />
@@ -247,7 +247,7 @@ export default function App() {
   // Zen focus mode: Mock Exam Runner
   if (activeMockId) {
     return (
-      <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <div className="app-glass-shell flex h-full w-full flex-col overflow-hidden text-[var(--text-primary)]">
         <TitleBar contextLabel="全真限时考场" showCommandTrigger={false} />
         <div className="min-h-0 flex-1">
           <WordSelectionPopover
@@ -292,7 +292,7 @@ export default function App() {
   // Zen focus mode: Practice / Wrong-Book Review
   if (activeSessionId) {
     return (
-      <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <div className="app-glass-shell flex h-full w-full flex-col overflow-hidden text-[var(--text-primary)]">
         <TitleBar
           contextLabel="专注刷题模式"
           onOpenCommandPalette={() => setCmdOpen(true)}
@@ -380,7 +380,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="app-glass-shell flex h-full w-full flex-col overflow-hidden text-[var(--text-primary)]">
       <TitleBar
         contextLabel={TAB_LABELS[activeTab]}
         onOpenCommandPalette={() => setCmdOpen(true)}

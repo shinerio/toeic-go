@@ -110,10 +110,9 @@ export function NotesPage() {
       {/* Left Note List */}
       <aside
         style={{
-          backgroundColor: "var(--bg-sidebar)",
           borderRight: "1px solid var(--border-subtle)",
         }}
-        className="flex w-72 shrink-0 flex-col overflow-hidden"
+        className="glass-chrome flex w-72 shrink-0 flex-col overflow-hidden"
       >
         <div className="space-y-2.5 border-b border-[var(--border-subtle)] p-3.5">
           <div className="flex items-center justify-between">
@@ -225,7 +224,7 @@ export function NotesPage() {
       ) : (
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Top toolbar */}
-          <div className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-6">
+          <div className="glass-chrome flex h-13 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-6">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <input
                 value={title}
@@ -330,7 +329,7 @@ export function NotesPage() {
                   setDirty(true);
                 }}
                 placeholder="支持 Markdown 语法（标题、加粗、列表、表格、> [!IMPORTANT] 重点卡片）… 按 Ctrl+S 保存"
-                className={`h-full resize-none bg-[var(--bg-canvas)] p-6 font-mono text-[13.5px] leading-[1.8] text-[var(--text-primary)] outline-none ${
+                className={`glass-reading h-full resize-none p-6 font-mono text-[13.5px] leading-[1.8] text-[var(--text-primary)] outline-none ${
                   viewMode === "split"
                     ? "w-1/2 border-r border-[var(--border-subtle)]"
                     : "w-full"
@@ -340,11 +339,11 @@ export function NotesPage() {
 
             {(viewMode === "read" || viewMode === "split") && (
               <div
-                className={`h-full overflow-y-auto px-8 py-6 ${
+                className={`h-full overflow-y-auto px-7 py-6 ${
                   viewMode === "split" ? "w-1/2" : "w-full"
                 }`}
               >
-                <div className="mx-auto max-w-3xl pb-10">
+                <div className="glass-reading mx-auto max-w-3xl rounded-2xl border border-[var(--border-subtle)] px-8 py-7 mb-10">
                   {content.trim() ? (
                     <MarkdownView content={content} />
                   ) : (

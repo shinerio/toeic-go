@@ -62,7 +62,7 @@ export function SegmentedControl<T extends string | number>({
   size = "md",
 }: SegmentedControlProps<T>) {
   return (
-    <div className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5">
+    <div className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5 backdrop-blur-md">
       {options.map((opt) => {
         const active = opt.value === value;
         return (
@@ -159,7 +159,7 @@ export function ConfirmModal({
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !busy) onCancel();
       }}
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[3px]"
+      className="glass-backdrop fixed inset-0 z-[90] flex items-center justify-center p-4"
     >
       <div className="glass-panel animate-scale-in w-full max-w-md rounded-2xl border border-[var(--border-strong)] p-5">
         <div className="flex items-start justify-between gap-3">

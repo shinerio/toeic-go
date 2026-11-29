@@ -7,7 +7,7 @@
 ## 1. 核心工程原则
 
 - **第一性原理 + 奥卡姆剃刀**：优先最小、最直接、可维护的实现；禁止为了“优雅”而堆砌抽象层、引入重型状态管理框架或无关第三方依赖。
-- **先读后改**：修改任何模块前，先阅读对应的现有实现以及 `docs/` 下的相关设计文档（[新客户端功能描述-v1.1.md](./docs/新客户端功能描述-v1.1.md)、[新客户端架构设计-v1.1.md](./docs/新客户端架构设计-v1.1.md)、[UI设计规范-v1.0.md](./docs/UI设计规范-v1.0.md)、[素材导入.md](./docs/素材导入.md)）。
+- **先读后改**：修改任何模块前，先阅读对应的现有实现以及 `docs/` 下的相关设计文档（[新客户端功能描述-v1.1.md](./docs/新客户端功能描述-v1.1.md)、[新客户端架构设计-v1.1.md](./docs/新客户端架构设计-v1.1.md)、[UI设计规范-v2.0.md](./docs/UI设计规范-v2.0.md)、[素材导入.md](./docs/素材导入.md)）。
 - **零侵入升级**：用户的真实数据保存在 `release/toeic-go/data/user.db`。任何新功能都必须保证老用户直接替换 `toeic-go.exe` 和 `resources/` 后无损升级。
 
 ---
@@ -127,9 +127,9 @@ cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo
 
 ## 7. UI 与交互硬约束
 
-详见 [UI设计规范-v1.0.md](./docs/UI设计规范-v1.0.md)，核心红线如下：
+详见 [UI设计规范-v2.0.md](./docs/UI设计规范-v2.0.md)，核心红线如下：
 
-- **配色**：默认温润暗炭（Warm Charcoal Monochrome）+ 可切换纸墨浅色；仅使用语义色（绿/红/琥珀）表示正确、错误、待复习或提示状态，严禁滥用高饱和渐变或花哨装饰。
+- **配色与玻璃拟态**：采用暖调 Glassmorphism（默认「暗炭磨砂」暖炭底 + 低饱和琥珀/赤陶光斑，可切换「浅色磨砂」晨雾暖璃），应用内纯 CSS 自绘环境光场，不依赖系统透明窗口 API；按「外壳 `.glass-chrome` → 卡片 `.surface-card` → 长文厚磨砂 `.glass-reading` → 浮层 `.glass-panel`/`.glass-drawer`」四级分层磨砂保证长文阅读可读性；仅使用语义色（绿/红/琥珀）表示正确、错误、待复习或提示状态，严禁霓虹炫光或高饱和彩虹装饰。
 - **全局划词查词**：所有题目正文、选项、解析、速查手册、笔记正文区域必须保留 `selectable-text` 类，确保全局 `WordSelectionPopover` 在应用任意可读区域可用。
 - **Markdown 统一渲染**：速查手册与个人笔记均复用 `src/components/MarkdownView.tsx`（支持 GFM 表格/任务列表、GitHub Alerts `[!NOTE]`/`[!TIP]`/`[!IMPORTANT]`/`[!WARNING]`/`[!CAUTION]`、以及 `toeicres` 本地图片点击灯箱）。
 - **前后端契约一致**：每次新增或修改 Rust `#[tauri::command]` 或 DTO 字段，必须同步更新 `src-tauri/src/lib.rs`（`generate_handler!`）、`src/lib/types.ts` 和 `src/lib/api.ts`。

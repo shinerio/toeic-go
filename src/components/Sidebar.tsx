@@ -65,16 +65,15 @@ export function Sidebar({
     <aside
       style={{
         width: collapsed ? 60 : 220,
-        backgroundColor: "var(--bg-sidebar)",
         borderRight: "1px solid var(--border-subtle)",
       }}
-      className="flex h-full shrink-0 flex-col justify-between transition-[width] duration-150"
+      className="glass-chrome flex h-full shrink-0 flex-col justify-between transition-[width] duration-150"
     >
       <div>
         {/* Mode badge + collapse toggle */}
         <div className="flex h-11 items-center justify-between px-3">
           {!collapsed && (
-            <span className="truncate rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+            <span className="truncate rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
               {showListening ? "Listening + Reading" : "Reading Only"}
             </span>
           )}
@@ -109,7 +108,7 @@ export function Sidebar({
                   width: `${pct}%`,
                   backgroundColor: pct >= 100 ? "var(--correct-fg)" : "var(--accent-bg)",
                 }}
-                className="h-full rounded-full transition-all duration-300"
+                className="h-full rounded-full transition-[width] duration-300"
               />
             </div>
           </div>
@@ -127,9 +126,11 @@ export function Sidebar({
                 title={collapsed ? item.label : undefined}
                 style={{
                   backgroundColor: active ? "var(--bg-elevated)" : "transparent",
+                  borderColor: active ? "var(--border-subtle)" : "transparent",
                   color: active ? "var(--text-primary)" : "var(--text-secondary)",
+                  boxShadow: active ? "var(--surface-highlight)" : undefined,
                 }}
-                className="btn-press group relative flex h-9 items-center justify-between rounded-lg px-2.5 text-[13.5px] font-medium hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                className="btn-press group relative flex h-9 items-center justify-between rounded-lg border px-2.5 text-[13.5px] font-medium hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
               >
                 {active && (
                   <span
@@ -171,21 +172,22 @@ export function Sidebar({
       <div className="flex flex-col gap-1 border-t border-[var(--border-subtle)] p-2">
         <button
           onClick={onToggleTheme}
-          title="切换深色 / 浅色纸墨主题"
+          title="切换暗炭磨砂 / 浅色磨砂主题"
           style={{ color: "var(--text-secondary)" }}
-          className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+          className="btn-press flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
         >
           {theme === "dark" ? <Sun size={16} strokeWidth={1.6} /> : <Moon size={16} strokeWidth={1.6} />}
-          {!collapsed && <span>{theme === "dark" ? "浅色纸墨" : "温润暗炭"}</span>}
+          {!collapsed && <span>{theme === "dark" ? "浅色磨砂" : "暗炭磨砂"}</span>}
         </button>
         <button
           onClick={() => onSelectTab("settings")}
           title="设置"
           style={{
             backgroundColor: activeTab === "settings" ? "var(--bg-elevated)" : "transparent",
+            borderColor: activeTab === "settings" ? "var(--border-subtle)" : "transparent",
             color: activeTab === "settings" ? "var(--text-primary)" : "var(--text-secondary)",
           }}
-          className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+          className="btn-press flex h-9 items-center gap-2.5 rounded-lg border px-2.5 text-[13px] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
         >
           <Settings size={16} strokeWidth={1.6} />
           {!collapsed && <span>设置</span>}
@@ -194,7 +196,7 @@ export function Sidebar({
           onClick={() => void api.quitApp()}
           title="彻底退出程序（同时关闭托盘）"
           style={{ color: "var(--text-muted)" }}
-          className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors hover:bg-[var(--wrong-bg)] hover:text-[var(--wrong-fg)]"
+          className="btn-press flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] hover:bg-[var(--wrong-bg)] hover:text-[var(--wrong-fg)]"
         >
           <LogOut size={15} strokeWidth={1.6} />
           {!collapsed && <span>退出程序</span>}

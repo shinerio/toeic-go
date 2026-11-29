@@ -75,8 +75,8 @@ export function ResourceSetupScreen({
   }, []);
 
   return (
-    <div className="flex h-full w-full items-center justify-center bg-[var(--bg-canvas)] p-6 text-[var(--text-primary)]">
-      <div className="w-full max-w-lg space-y-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7">
+    <div className="flex h-full w-full items-center justify-center p-6 text-[var(--text-primary)]">
+      <div className="glass-panel w-full max-w-lg space-y-5 rounded-2xl border border-[var(--border-strong)] p-7">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)]">
             <FolderArchive size={20} />

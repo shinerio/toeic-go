@@ -171,7 +171,7 @@ export function MarkdownView({ content, compact = false }: MarkdownViewProps) {
       {zoomSrc && (
         <div
           onClick={() => setZoomSrc(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6 backdrop-blur-xs"
+          className="glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-6"
         >
           <button
             onClick={() => setZoomSrc(null)}

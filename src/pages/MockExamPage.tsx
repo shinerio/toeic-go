@@ -135,7 +135,7 @@ export function MockExamPage({
           </div>
 
           {/* Score Hero */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
+          <div className="surface-card rounded-2xl p-6">
             <div className="text-[12.5px] text-[var(--text-secondary)]">{report.title}</div>
             <div className="mt-4 grid grid-cols-4 gap-4">
               <div>
@@ -178,7 +178,7 @@ export function MockExamPage({
           </div>
 
           {/* Time Redline Diagnosis */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
+          <div className="surface-card rounded-2xl p-6">
             <div>
               <h3 className="text-[15px] font-semibold">分 Part 正确率与单题耗时诊断</h3>
               <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
@@ -268,7 +268,7 @@ export function MockExamPage({
               <div
                 key={m.id}
                 style={{ borderColor: "var(--guess-border)" }}
-                className="flex items-center justify-between rounded-xl border bg-[var(--bg-surface)] px-4 py-3.5"
+                className="surface-card flex items-center justify-between rounded-xl px-4 py-3.5"
               >
                 <div>
                   <div className="text-[14px] font-medium">{m.title}</div>
@@ -294,7 +294,7 @@ export function MockExamPage({
         {showListening && listeningTests.length > 0 && (
           <div className="grid grid-cols-2 gap-4">
             {/* 45 min Full Listening Mock */}
-            <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+            <div className="surface-card surface-card-hover flex flex-col justify-between rounded-2xl p-5">
               <div>
                 <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
                   <Headphones size={14} />
@@ -342,7 +342,7 @@ export function MockExamPage({
             </div>
 
             {/* 120 min Full 200-Q TOEIC Exam */}
-            <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+            <div className="surface-card surface-card-hover flex flex-col justify-between rounded-2xl p-5">
               <div>
                 <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
                   <Award size={14} />
@@ -393,7 +393,7 @@ export function MockExamPage({
         {/* Reading Full + Mini Spec Cards */}
         <div className="grid grid-cols-2 gap-4">
           {/* Full Reading Mock */}
-          <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+          <div className="surface-card surface-card-hover flex flex-col justify-between rounded-2xl p-5">
             <div>
               <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
                 <Clock size={14} />
@@ -440,7 +440,7 @@ export function MockExamPage({
           </div>
 
           {/* Mini Mock */}
-          <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+          <div className="surface-card surface-card-hover flex flex-col justify-between rounded-2xl p-5">
             <div>
               <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
                 <Zap size={14} />
@@ -490,7 +490,7 @@ export function MockExamPage({
               {completed.map((m) => (
                 <div
                   key={m.id}
-                  className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3"
+                  className="surface-card surface-card-hover flex items-center justify-between rounded-xl px-4 py-3"
                 >
                   <div>
                     <div className="text-[13.5px] font-medium">{m.title}</div>

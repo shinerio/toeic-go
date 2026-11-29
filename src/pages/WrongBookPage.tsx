@@ -96,7 +96,7 @@ export function WrongBookPage({
         </div>
 
         {/* Filters */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
+        <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-3.5">
           <div className="flex flex-wrap items-center gap-2">
             {[
               { id: "unmastered", label: "未掌握" },
@@ -171,7 +171,7 @@ export function WrongBookPage({
             {items.map((item) => (
               <div
                 key={item.question_id}
-                className="flex items-center justify-between gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 transition-colors hover:border-[var(--border-strong)]"
+                className="surface-card surface-card-hover flex items-center justify-between gap-4 rounded-xl px-4 py-3"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

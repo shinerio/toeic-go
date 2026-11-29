@@ -500,7 +500,7 @@ export function PracticePage({
 
     return (
       <div className="flex h-full items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 text-center">
+        <div className="glass-panel w-full max-w-md rounded-2xl border border-[var(--border-strong)] p-7 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--correct-bg)] text-[var(--correct-fg)]">
             <Trophy size={22} strokeWidth={1.7} />
           </div>
@@ -637,13 +637,12 @@ export function PracticePage({
           compactGroupCard
             ? {
                 borderColor: isFocusedInGroup ? "var(--border-strong)" : "var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
               }
             : undefined
         }
         className={
           compactGroupCard
-            ? "space-y-3 rounded-xl border p-4 transition-colors"
+            ? "glass-reading space-y-3 rounded-xl border p-4 transition-colors"
             : "space-y-4"
         }
       >
@@ -700,12 +699,12 @@ export function PracticePage({
           </div>
         ) : q.part === 2 ? (
           transcriptVisible ? (
-            <div className="selectable-text rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-3 text-[16.5px] leading-[1.65] text-[var(--text-primary)]">
+            <div className="glass-reading selectable-text rounded-xl border border-[var(--border-strong)] px-4 py-3 text-[16.5px] leading-[1.65] text-[var(--text-primary)]">
               <div className="mb-1 text-[11px] font-medium text-[var(--text-muted)]">问句原文</div>
               {q.stem_md}
             </div>
           ) : (
-            <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-[13.5px] text-[var(--text-secondary)]">
+            <div className="surface-card flex items-center gap-2.5 rounded-xl border-dashed px-4 py-3 text-[13.5px] text-[var(--text-secondary)]">
               <Headphones size={15} className="shrink-0 text-[var(--text-muted)]" />
               <span>盲听应答中 · 问句与选项原文已隐藏（听不清可点击上方「显示原文并再朗诵一遍」）</span>
             </div>
@@ -736,7 +735,7 @@ export function PracticePage({
             const isAnswer = q.answer === letter;
 
             let borderColor = "var(--border-subtle)";
-            let bgColor = compactGroupCard ? "var(--bg-canvas)" : "var(--bg-surface)";
+            let bgColor = compactGroupCard ? "var(--bg-canvas)" : "var(--bg-reading)";
             if (qUserAns) {
               if (isAnswer) {
                 borderColor = "var(--correct-border)";
@@ -756,7 +755,7 @@ export function PracticePage({
                   void handleChooseFor(qIdx, letter);
                 }}
                 style={{ borderColor, backgroundColor: bgColor }}
-                className={`group flex w-full items-start justify-between gap-3 rounded-xl border text-left transition-all duration-150 enabled:hover:border-[var(--border-strong)] enabled:hover:bg-[var(--bg-elevated)] ${
+                className={`group flex w-full items-start justify-between gap-3 rounded-xl border text-left backdrop-blur-md transition-[border-color,background-color,box-shadow] duration-150 enabled:hover:border-[var(--border-strong)] enabled:hover:bg-[var(--bg-elevated)] ${
                   compactGroupCard ? "px-3.5 py-2.5" : "px-4 py-3"
                 }`}
               >
@@ -872,7 +871,7 @@ export function PracticePage({
     <div className="space-y-4">
       {/* Shared Listening Audio Player (sticky at top for Part 3/4 multi-question scroll!) */}
       {isListening && currentQ.audio_url && currentQ.audio_id && (
-        <div className={isMultiGroup ? "sticky top-0 z-10 bg-[var(--bg-canvas)] pb-2" : ""}>
+        <div className={isMultiGroup ? "glass-sticky sticky top-0 z-10 pb-2" : ""}>
           <ListeningPlayer
             audioId={currentQ.audio_id}
             audioUrl={currentQ.audio_url}
@@ -1009,8 +1008,8 @@ export function PracticePage({
         );
       }
       return (
-        <div className="flex h-full flex-col">
-          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-2.5 text-[12px]">
+        <div className="glass-reading flex h-full flex-col">
+          <div className="glass-chrome flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-2.5 text-[12px]">
             <span className="font-mono-num text-[var(--text-muted)]">
               听力原文 · Questions {currentQ.passage.q_from}–{currentQ.passage.q_to}
             </span>
@@ -1047,7 +1046,7 @@ export function PracticePage({
           onChangeFilter={onChangePageImgFilter}
         />
       ) : (
-        <div className="h-full overflow-y-auto px-7 py-6">
+        <div className="glass-reading h-full overflow-y-auto px-7 py-6">
           <div className="mb-3 flex items-center justify-between text-[12px] text-[var(--text-muted)]">
             <span className="font-mono-num">
               Questions {currentQ.passage.q_from}–{currentQ.passage.q_to} ·{" "}
@@ -1076,7 +1075,7 @@ export function PracticePage({
     (isPart34 && (currentQ.passage?.image_files.length ?? 0) > 0);
 
   return (
-    <div className="flex h-full flex-col bg-[var(--bg-canvas)]">
+    <div className="flex h-full flex-col">
       <AiExplainDrawer
         open={Boolean(aiQuestionId)}
         questionId={aiTargetQ.id}
@@ -1085,7 +1084,7 @@ export function PracticePage({
         onClose={() => setAiQuestionId(null)}
       />
       {/* Compact Zen Focus Header (44px) */}
-      <header className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-4">
+      <header className="glass-chrome flex h-11 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">
         <div className="flex items-center gap-3">
           <button
             onClick={onExit}
@@ -1104,7 +1103,7 @@ export function PracticePage({
           <div className="h-1 w-40 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
             <div
               style={{ width: `${progressPct}%`, backgroundColor: "var(--accent-bg)" }}
-              className="h-full rounded-full transition-all duration-200"
+              className="h-full rounded-full transition-[width] duration-200"
             />
           </div>
           <span className="font-mono-num text-[12px] text-[var(--text-secondary)]">
@@ -1189,7 +1188,7 @@ export function PracticePage({
       )}
 
       {/* Subtle Keyboard Hint Bar */}
-      <footer className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-5 text-[11.5px] text-[var(--text-muted)]">
+      <footer className="glass-chrome flex h-9 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] px-5 text-[11.5px] text-[var(--text-muted)]">
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1.5">
             <span className="kbd-cap">{currentQ.part === 2 ? "1-3" : "1-4"}</span> /{" "}

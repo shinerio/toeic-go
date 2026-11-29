@@ -212,8 +212,8 @@ export function VocabBookPage({
     const cur = reviewQueue[reviewIdx];
 
     return (
-      <div className="flex h-full flex-col bg-[var(--bg-canvas)]">
-        <header className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-4">
+      <div className="flex h-full flex-col">
+        <header className="glass-chrome flex h-11 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">
           <button
             onClick={() => {
               setReviewQueue(null);
@@ -249,7 +249,7 @@ export function VocabBookPage({
 
         <div className="flex flex-1 items-start justify-center overflow-y-auto p-6">
           {reviewDone ? (
-            <div className="my-auto w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 text-center">
+            <div className="surface-card my-auto w-full max-w-md rounded-2xl p-7 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--correct-bg)] text-[var(--correct-fg)]">
                 <Trophy size={22} />
               </div>
@@ -446,7 +446,7 @@ export function VocabBookPage({
         {/* Manual Quick Add */}
         <form
           onSubmit={handleManualAdd}
-          className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
+          className="surface-card flex flex-wrap items-center gap-2 rounded-xl p-3"
         >
           <input
             value={newWord}
@@ -524,7 +524,7 @@ export function VocabBookPage({
               return (
                 <div
                   key={item.id}
-                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 transition-colors hover:border-[var(--border-strong)]"
+                  className="surface-card surface-card-hover rounded-xl px-4 py-3"
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">

@@ -375,7 +375,7 @@ export function WordSelectionPopover({
         className="glass-panel animate-scale-in fixed z-50 flex flex-col overflow-hidden rounded-xl border"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2.5">
           <div className="min-w-0 flex items-baseline gap-2">
             <Sparkles size={14} className="shrink-0 self-center text-[var(--guess-fg)]" />
             <span className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
@@ -473,7 +473,7 @@ export function WordSelectionPopover({
         </div>
 
         {/* Footer actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2.5">
           <div className="flex items-center gap-1.5">
             <button
               disabled={saving}

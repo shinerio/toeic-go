@@ -69,9 +69,9 @@ export function PageImageViewer({
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="glass-reading flex h-full flex-col">
       {/* Toolbar */}
-      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-2 text-[12px]">
+      <div className="glass-chrome flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-2 text-[12px]">
         <div className="flex items-center gap-1 rounded-lg bg-[var(--bg-subtle)] p-0.5">
           {FILTER_LABELS.map((f) => {
             const active = effectiveFilter === f.id;
@@ -127,7 +127,7 @@ export function PageImageViewer({
       </div>
 
       {/* Scrollable page stack */}
-      <div className="flex-1 overflow-auto bg-[var(--bg-canvas)] p-4">
+      <div className="flex-1 overflow-auto p-4">
         <div className="mx-auto flex flex-col items-center gap-4">
           {items.map((it) => (
             <div
@@ -135,8 +135,9 @@ export function PageImageViewer({
               style={{
                 width: `${zoom}%`,
                 maxWidth: zoom <= 100 ? "100%" : "none",
+                backgroundColor: "var(--bg-page-frame)",
               }}
-              className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[#1b1a18] transition-[width] duration-150"
+              className="overflow-hidden rounded-xl border border-[var(--border-subtle)] shadow-sm transition-[width] duration-150"
             >
               <img
                 src={it.url}

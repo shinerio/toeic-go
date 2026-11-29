@@ -315,11 +315,10 @@ export function MockRunnerPage({
           compactCard
             ? {
                 borderColor: isFocused ? "var(--border-strong)" : "var(--border-subtle)",
-                backgroundColor: "var(--bg-surface)",
               }
             : undefined
         }
-        className={compactCard ? "space-y-3 rounded-xl border p-4 transition-colors" : "space-y-4"}
+        className={compactCard ? "glass-reading space-y-3 rounded-xl border p-4 transition-colors" : "space-y-4"}
       >
         <div className="flex items-center justify-between">
           <span className="font-mono-num flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[12px] font-medium">
@@ -351,7 +350,7 @@ export function MockRunnerPage({
             考场模式 · 请看左侧照片听音作答（原文隐藏）：
           </div>
         ) : q.part === 2 ? (
-          <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-[13.5px] text-[var(--text-secondary)]">
+          <div className="surface-card rounded-xl border-dashed px-4 py-3 text-[13.5px] text-[var(--text-secondary)]">
             考场模式 · 请专注听音，从 A / B / C 中选择最恰当的应答：
           </div>
         ) : q.stem_md ? (
@@ -388,9 +387,9 @@ export function MockRunnerPage({
                     ? "var(--selection-bg)"
                     : compactCard
                       ? "var(--bg-canvas)"
-                      : "var(--bg-surface)",
+                      : "var(--bg-reading)",
                 }}
-                className={`flex w-full items-start gap-3 rounded-xl border text-left transition-colors hover:border-[var(--border-strong)] ${
+                className={`flex w-full items-start gap-3 rounded-xl border text-left backdrop-blur-md transition-[border-color,background-color] duration-150 hover:border-[var(--border-strong)] ${
                   compactCard ? "px-3.5 py-2.5" : "px-4 py-3"
                 }`}
               >
@@ -426,7 +425,7 @@ export function MockRunnerPage({
   const questionPane = (
     <div className="space-y-4">
       {isListening && currentQ.audio_url && currentQ.audio_id && (
-        <div className={isMultiGroup ? "sticky top-0 z-10 bg-[var(--bg-canvas)] pb-2" : ""}>
+        <div className={isMultiGroup ? "glass-sticky sticky top-0 z-10 pb-2" : ""}>
           <ListeningPlayer
             audioId={currentQ.audio_id}
             audioUrl={currentQ.audio_url}
@@ -487,9 +486,9 @@ export function MockRunnerPage({
   );
 
   return (
-    <div className="relative flex h-full flex-col bg-[var(--bg-canvas)]">
+    <div className="relative flex h-full flex-col">
       {/* Top Exam Bar */}
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-4">
+      <header className="glass-chrome flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">
         <div className="flex items-center gap-3">
           <button
             onClick={() => void handlePause()}
@@ -581,7 +580,7 @@ export function MockRunnerPage({
                 onChangeFilter={onChangePageImgFilter}
               />
             ) : (
-              <div className="selectable-text h-full overflow-y-auto whitespace-pre-wrap px-7 py-6 text-[15.5px] leading-[1.78]">
+              <div className="glass-reading selectable-text h-full overflow-y-auto whitespace-pre-wrap px-7 py-6 text-[15.5px] leading-[1.78]">
                 {currentQ.passage?.passage_md ?? ""}
               </div>
             )}
@@ -604,10 +603,9 @@ export function MockRunnerPage({
       {sheetOpen && (
         <div
           style={{
-            backgroundColor: "var(--bg-sidebar)",
             borderLeft: "1px solid var(--border-strong)",
           }}
-          className="fixed bottom-0 right-0 top-12 z-40 flex w-80 flex-col p-4 shadow-2xl"
+          className="glass-drawer animate-slide-left fixed bottom-0 right-0 top-12 z-40 flex w-80 flex-col p-4"
         >
           <div className="mb-3 flex items-center justify-between">
             <span className="text-[13.5px] font-semibold">模考答题卡</span>
@@ -661,8 +659,8 @@ export function MockRunnerPage({
 
       {/* Submit Confirm Modal */}
       {confirmSubmit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6">
+        <div className="glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="glass-panel animate-scale-in w-full max-w-sm rounded-2xl border border-[var(--border-strong)] p-6">
             <div className="flex items-center gap-2 text-[15px] font-semibold">
               <AlertTriangle size={18} className="text-[var(--guess-fg)]" />
               <span>确认现在交卷？</span>

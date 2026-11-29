@@ -52,7 +52,7 @@ export function StatsPage({
 
         {/* Top KPI Cards */}
         <div className="grid grid-cols-4 gap-3.5">
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="surface-card rounded-xl p-4">
             <div className="flex items-center justify-between text-[12px] text-[var(--text-secondary)]">
               <span>累计作答</span>
               <Target size={14} />
@@ -65,7 +65,7 @@ export function StatsPage({
             </div>
           </div>
 
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="surface-card rounded-xl p-4">
             <div className="flex items-center justify-between text-[12px] text-[var(--text-secondary)]">
               <span>综合正确率</span>
               <Flame size={14} />
@@ -78,7 +78,7 @@ export function StatsPage({
             </div>
           </div>
 
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="surface-card rounded-xl p-4">
             <div className="text-[12px] text-[var(--text-secondary)]">错题掌握率</div>
             <div className="font-mono-num mt-2 text-2xl font-semibold">{wrongRate}%</div>
             <div className="font-mono-num mt-0.5 text-[11.5px] text-[var(--text-muted)]">
@@ -86,7 +86,7 @@ export function StatsPage({
             </div>
           </div>
 
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="surface-card rounded-xl p-4">
             <div className="text-[12px] text-[var(--text-secondary)]">陌生词掌握率</div>
             <div className="font-mono-num mt-2 text-2xl font-semibold">{vocabRate}%</div>
             <div className="font-mono-num mt-0.5 text-[11.5px] text-[var(--text-muted)]">
@@ -96,7 +96,7 @@ export function StatsPage({
         </div>
 
         {/* 14-Day Activity Bar Chart */}
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="surface-card rounded-2xl p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-[14.5px] font-semibold">近 14 天刷题量</h2>
             <span className="font-mono-num text-[12px] text-[var(--text-muted)]">
@@ -124,7 +124,7 @@ export function StatsPage({
                               ? "var(--correct-fg)"
                               : "var(--accent-bg)",
                       }}
-                      className="w-full rounded-t-md transition-all"
+                      className="w-full rounded-t-md transition-[height]"
                     />
                   </div>
                   <span className="font-mono-num text-[10px] text-[var(--text-muted)]">
@@ -147,7 +147,7 @@ export function StatsPage({
             return (
               <div
                 key={p.part}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
+                className="surface-card rounded-xl p-4"
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono-num text-[14px] font-semibold">Part {p.part}</span>
@@ -174,7 +174,7 @@ export function StatsPage({
         </div>
 
         {/* Weak Categories */}
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+        <div className="surface-card rounded-2xl p-5">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-[14.5px] font-semibold">考点薄弱度排行</h2>
@@ -227,7 +227,7 @@ export function StatsPage({
 
         {/* Recent Mock Exams */}
         {stats.recent_mocks.length > 0 && (
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+          <div className="surface-card rounded-2xl p-5">
             <h2 className="text-[14.5px] font-semibold">最近模考估分走势</h2>
             <div className="mt-3 space-y-2">
               {stats.recent_mocks.map((m) => (

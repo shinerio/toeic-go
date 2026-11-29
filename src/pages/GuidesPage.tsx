@@ -43,10 +43,9 @@ export function GuidesPage() {
       {/* Left Document Index */}
       <aside
         style={{
-          backgroundColor: "var(--bg-sidebar)",
           borderRight: "1px solid var(--border-subtle)",
         }}
-        className="flex w-64 shrink-0 flex-col overflow-y-auto p-3.5"
+        className="glass-chrome flex w-64 shrink-0 flex-col overflow-y-auto p-3.5"
       >
         <div className="mb-3 px-2">
           <div className="text-[14px] font-semibold">速查手册 ({guides.length})</div>
@@ -94,7 +93,7 @@ export function GuidesPage() {
 
       {/* Right Rendered Markdown Reader */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-6">
+        <div className="glass-chrome flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-6">
           <div className="flex items-center gap-2 truncate">
             <span className="truncate text-[14px] font-semibold">
               {activeGuide?.title ?? "速查手册"}
@@ -124,8 +123,8 @@ export function GuidesPage() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-9 py-7">
-          <div className="mx-auto max-w-3xl pb-12">
+        <div className="flex-1 overflow-y-auto px-8 py-6">
+          <div className="glass-reading mx-auto max-w-3xl rounded-2xl border border-[var(--border-subtle)] px-8 py-7 mb-10">
             {displayMarkdown ? (
               <MarkdownView content={displayMarkdown} />
             ) : (

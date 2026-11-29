@@ -149,7 +149,7 @@ export function HomePage({
                       ? "var(--correct-fg)"
                       : "var(--accent-bg)",
                 }}
-                className="h-full rounded-full transition-all duration-300"
+                className="h-full rounded-full transition-[width] duration-300"
               />
             </div>
           </div>
@@ -171,7 +171,7 @@ export function HomePage({
                   width: `${Math.min(100, Math.round(((overview?.answered_unique ?? 0) / Math.max(1, overview?.total_questions ?? 1000)) * 100))}%`,
                   backgroundColor: "var(--accent-bg)",
                 }}
-                className="h-full rounded-full transition-all duration-300"
+                className="h-full rounded-full transition-[width] duration-300"
               />
             </div>
           </div>
@@ -318,7 +318,7 @@ export function HomePage({
                           width: `${pct}%`,
                           backgroundColor: pct === 100 ? "var(--correct-fg)" : "var(--accent-bg)",
                         }}
-                        className="h-full rounded-full transition-all duration-300"
+                        className="h-full rounded-full transition-[width] duration-300"
                       />
                     </div>
 
@@ -439,7 +439,7 @@ export function HomePage({
           </div>
         ) : (
           /* Drill Mode */
-          <div className="space-y-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+          <div className="surface-card space-y-5 rounded-xl p-5">
             {/* Step 1: Part */}
             <div className="space-y-3">
               <div className="text-[12.5px] font-medium text-[var(--text-secondary)]">

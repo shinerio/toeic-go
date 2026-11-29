@@ -175,7 +175,7 @@ export function FlashcardAiExplain({
               e.stopPropagation();
               void triggerExplain();
             }}
-            className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            className="surface-card surface-card-hover btn-press flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <Sparkles size={13} />
             <span>AI 讲解</span>
@@ -183,7 +183,7 @@ export function FlashcardAiExplain({
           </button>
         </div>
       ) : (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-left">
+        <div className="glass-reading rounded-xl border border-[var(--border-subtle)] p-4 text-left">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
             <div className="flex items-center gap-2 text-[13px] font-semibold">
               <Sparkles size={14} />

@@ -78,10 +78,9 @@ export function TitleBar({
       data-tauri-drag-region
       onMouseDown={handleStartDrag}
       style={{
-        backgroundColor: "var(--bg-sidebar)",
         borderBottom: "1px solid var(--border-subtle)",
       }}
-      className="flex h-9 shrink-0 select-none items-center justify-between pl-3 pr-0"
+      className="glass-chrome flex h-9 shrink-0 select-none items-center justify-between pl-3 pr-0"
     >
       {/* Left app monogram + context */}
       <div
@@ -115,7 +114,7 @@ export function TitleBar({
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          className="btn-press flex h-6 w-[260px] items-center justify-between rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[11.5px] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-secondary)]"
+          className="btn-press flex h-6 w-[260px] items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11.5px] text-[var(--text-muted)] backdrop-blur-md hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-secondary)]"
         >
           <span className="flex items-center gap-1.5 truncate">
             <Search size={11.5} />

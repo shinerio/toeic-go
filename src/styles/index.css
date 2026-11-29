@@ -1,80 +1,145 @@
 @import "tailwindcss";
 
-/* UI Design Spec v1.0: Warm Charcoal Monochrome */
+/* UI Design Spec v2.0: Warm Obsidian & Frosted Vellum Glassmorphism */
 :root,
 [data-theme="dark"] {
-  --bg-canvas: #141413;
-  --bg-sidebar: #111110;
-  --bg-surface: #1c1b19;
-  --bg-elevated: #252421;
-  --bg-subtle: #201f1c;
+  color-scheme: dark;
 
-  --border-subtle: #2a2925;
-  --border-strong: #3d3b36;
+  /* Base & ambient light canvas (warm charcoal + muted amber/terracotta glow) */
+  --bg-base: #0f0e0d;
+  --ambient-mesh:
+    radial-gradient(62% 56% at 10% 8%, rgba(217, 138, 68, 0.19) 0%, rgba(217, 138, 68, 0.06) 44%, transparent 74%),
+    radial-gradient(54% 52% at 90% 86%, rgba(188, 96, 64, 0.18) 0%, rgba(188, 96, 64, 0.05) 46%, transparent 76%),
+    radial-gradient(46% 42% at 76% 14%, rgba(214, 174, 120, 0.10) 0%, transparent 68%),
+    radial-gradient(52% 46% at 22% 88%, rgba(140, 102, 72, 0.11) 0%, transparent 70%),
+    linear-gradient(160deg, #131110 0%, #0e0d0c 52%, #14110f 100%);
 
-  --text-primary: #f3f2ee;
-  --text-secondary: #a3a096;
-  --text-muted: #6e6b63;
+  /* Tiered translucent glass fills */
+  --bg-canvas: rgba(12, 11, 10, 0.36);       /* Recessed glass wells: inputs, selects, nested tiles */
+  --bg-sidebar: rgba(22, 20, 18, 0.56);      /* Tier 1: Shell chrome, sidebar, headers, footers */
+  --bg-surface: rgba(36, 32, 28, 0.46);      /* Tier 2: Interactive glass cards & panels */
+  --bg-elevated: rgba(56, 50, 44, 0.58);     /* Hover / active glass surfaces */
+  --bg-subtle: rgba(255, 246, 236, 0.065);   /* Chips, tracks, keycaps, soft dividers */
+  --bg-reading: rgba(23, 21, 19, 0.84);      /* Tier 3: Dense frosted reading panes (high legibility) */
+  --bg-glass: rgba(28, 25, 22, 0.74);        /* Tier 4: Floating modals, popovers, drawers, toasts */
+  --bg-select-option: #1f1d1a;               /* Native Windows <option> solid fallback */
+  --bg-backdrop: rgba(8, 7, 6, 0.50);        /* Modal scrim */
+  --bg-page-frame: rgba(24, 22, 20, 0.92);   /* Scanned book page frame */
 
-  --accent-bg: #f3f2ee;
-  --accent-fg: #141413;
-  --accent-hover: #e2e0d8;
-  --selection-bg: rgba(243, 242, 238, 0.08);
+  /* Luminous glass hairlines */
+  --border-subtle: rgba(255, 246, 234, 0.095);
+  --border-strong: rgba(255, 240, 222, 0.20);
+  --border-focus: rgba(235, 176, 114, 0.46);
 
-  --correct-fg: #34d399;
-  --correct-bg: rgba(52, 211, 153, 0.1);
-  --correct-border: rgba(52, 211, 153, 0.35);
+  /* Warm readable text hierarchy (WCAG AA+) */
+  --text-primary: #f5f2ec;
+  --text-secondary: #b4aea3;
+  --text-muted: #847e74;
 
-  --wrong-fg: #f87171;
-  --wrong-bg: rgba(248, 113, 113, 0.1);
-  --wrong-border: rgba(248, 113, 113, 0.35);
+  /* Restrained tactile monochrome CTA + warm selection glaze */
+  --accent-bg: #f4efe6;
+  --accent-fg: #151311;
+  --accent-hover: #e5ded2;
+  --accent-glow: rgba(232, 168, 102, 0.22);
+  --selection-bg: rgba(244, 224, 196, 0.11);
 
-  --guess-fg: #fbbf24;
-  --guess-bg: rgba(251, 191, 36, 0.1);
-  --guess-border: rgba(251, 191, 36, 0.35);
+  /* Semantic learning feedback */
+  --correct-fg: #4ade9a;
+  --correct-bg: rgba(52, 211, 153, 0.13);
+  --correct-border: rgba(52, 211, 153, 0.36);
 
-  /* Surface craft: subtle top highlight & depth */
-  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.045);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow-float: 0 14px 40px rgba(0, 0, 0, 0.56), 0 0 0 1px var(--border-strong);
-  --bg-glass: rgba(24, 23, 21, 0.84);
+  --wrong-fg: #fb7e7e;
+  --wrong-bg: rgba(248, 113, 113, 0.13);
+  --wrong-border: rgba(248, 113, 113, 0.36);
+
+  --guess-fg: #fbbf3c;
+  --guess-bg: rgba(251, 191, 36, 0.13);
+  --guess-border: rgba(251, 191, 36, 0.36);
+
+  /* Specular glass highlights & ambient depth */
+  --surface-sheen: linear-gradient(
+    145deg,
+    rgba(255, 248, 238, 0.065) 0%,
+    rgba(255, 248, 238, 0.015) 42%,
+    rgba(255, 248, 238, 0) 100%
+  );
+  --surface-highlight: inset 0 1px 0 rgba(255, 248, 238, 0.11);
+  --surface-highlight-strong: inset 0 1px 0 rgba(255, 248, 238, 0.16);
+  --shadow-card: 0 8px 28px -10px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-card-hover: 0 14px 36px -10px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 240, 222, 0.14);
+  --shadow-float: 0 24px 64px -12px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 242, 226, 0.14);
+  --shadow-chrome: inset 0 -1px 0 rgba(255, 248, 238, 0.06);
+  --kbd-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 248, 238, 0.08);
 }
 
 [data-theme="light"] {
-  --bg-canvas: #f7f6f2;
-  --bg-sidebar: #f0eee8;
-  --bg-surface: #ffffff;
-  --bg-elevated: #ffffff;
-  --bg-subtle: #efece4;
+  color-scheme: light;
 
-  --border-subtle: #e5e2d9;
-  --border-strong: #c9c4b8;
+  /* Warm alabaster-vellum backdrop + soft peach/apricot/sand mist orbs */
+  --bg-base: #ece6db;
+  --ambient-mesh:
+    radial-gradient(58% 54% at 8% 10%, rgba(235, 166, 102, 0.34) 0%, rgba(235, 166, 102, 0.11) 46%, transparent 74%),
+    radial-gradient(54% 52% at 92% 86%, rgba(212, 126, 92, 0.28) 0%, rgba(212, 126, 92, 0.08) 46%, transparent 76%),
+    radial-gradient(48% 44% at 78% 12%, rgba(226, 194, 144, 0.26) 0%, transparent 68%),
+    radial-gradient(52% 46% at 18% 88%, rgba(186, 172, 148, 0.28) 0%, transparent 70%),
+    linear-gradient(155deg, #f3ede2 0%, #eae3d6 52%, #efe8dc 100%);
 
-  --text-primary: #1c1917;
-  --text-secondary: #635f58;
-  --text-muted: #99948a;
+  /* Tiered frosted white glass fills */
+  --bg-canvas: rgba(255, 253, 249, 0.48);    /* Recessed light glass wells */
+  --bg-sidebar: rgba(255, 252, 247, 0.52);   /* Tier 1: Frosted shell chrome */
+  --bg-surface: rgba(255, 253, 249, 0.58);   /* Tier 2: Frosted glass cards */
+  --bg-elevated: rgba(255, 255, 255, 0.80);  /* Hover / active elevated frost */
+  --bg-subtle: rgba(94, 76, 56, 0.07);       /* Chips, tracks, keycaps */
+  --bg-reading: rgba(255, 254, 251, 0.86);   /* Tier 3: Dense frosted reading panes */
+  --bg-glass: rgba(255, 253, 249, 0.78);     /* Tier 4: Floating modals, popovers, drawers */
+  --bg-select-option: #faf7f2;               /* Native Windows <option> solid fallback */
+  --bg-backdrop: rgba(42, 34, 26, 0.24);     /* Modal scrim */
+  --bg-page-frame: rgba(246, 243, 236, 0.94);/* Scanned book page frame */
 
-  --accent-bg: #1c1917;
-  --accent-fg: #f7f6f2;
-  --accent-hover: #332f2b;
-  --selection-bg: rgba(28, 25, 23, 0.05);
+  /* Crisp frosted glass borders */
+  --border-subtle: rgba(112, 92, 70, 0.14);
+  --border-strong: rgba(112, 92, 70, 0.28);
+  --border-focus: rgba(190, 118, 58, 0.48);
 
-  --correct-fg: #15803d;
-  --correct-bg: #ecfdf5;
-  --correct-border: #86efac;
+  /* High-contrast warm ink text */
+  --text-primary: #1d1916;
+  --text-secondary: #5c544b;
+  --text-muted: #787066;
 
-  --wrong-fg: #dc2626;
-  --wrong-bg: #fef2f2;
-  --wrong-border: #fca5a5;
+  /* Crisp dark-ink primary CTA */
+  --accent-bg: #201c19;
+  --accent-fg: #faf7f2;
+  --accent-hover: #352f29;
+  --accent-glow: rgba(196, 124, 66, 0.18);
+  --selection-bg: rgba(196, 124, 66, 0.10);
 
-  --guess-fg: #b45309;
-  --guess-bg: #fffbeb;
-  --guess-border: #fcd34d;
+  /* Semantic learning feedback (readable on frosted vellum) */
+  --correct-fg: #147a3a;
+  --correct-bg: rgba(22, 163, 74, 0.11);
+  --correct-border: rgba(22, 163, 74, 0.34);
 
-  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --shadow-card: 0 1px 3px rgba(28, 25, 23, 0.05);
-  --shadow-float: 0 14px 36px rgba(28, 25, 23, 0.14), 0 0 0 1px var(--border-subtle);
-  --bg-glass: rgba(255, 255, 255, 0.88);
+  --wrong-fg: #c92626;
+  --wrong-bg: rgba(220, 38, 38, 0.10);
+  --wrong-border: rgba(220, 38, 38, 0.32);
+
+  --guess-fg: #a84d08;
+  --guess-bg: rgba(217, 119, 6, 0.12);
+  --guess-border: rgba(217, 119, 6, 0.36);
+
+  /* Luminous white glass rim & soft warm elevation */
+  --surface-sheen: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(255, 255, 255, 0.16) 44%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.90), inset 0 0 0 1px rgba(255, 255, 255, 0.36);
+  --surface-highlight-strong: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+  --shadow-card: 0 8px 26px -10px rgba(78, 58, 38, 0.11), 0 1px 2px rgba(78, 58, 38, 0.05);
+  --shadow-card-hover: 0 14px 34px -10px rgba(78, 58, 38, 0.16), 0 2px 6px rgba(78, 58, 38, 0.06);
+  --shadow-float: 0 22px 54px -12px rgba(68, 50, 34, 0.20), 0 0 0 1px rgba(255, 255, 255, 0.72);
+  --shadow-chrome: inset 0 -1px 0 rgba(255, 255, 255, 0.65);
+  --kbd-shadow: inset 0 -1px 0 rgba(80, 64, 48, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 * {
@@ -87,7 +152,7 @@ body,
   height: 100%;
   margin: 0;
   padding: 0;
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-base);
   color: var(--text-primary);
   font-family: "Inter", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -101,6 +166,18 @@ aside {
   user-select: none;
 }
 
+select option {
+  background-color: var(--bg-select-option);
+  color: var(--text-primary);
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
 .selectable-text {
   user-select: text;
 }
@@ -110,6 +187,101 @@ aside {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- Root Ambient Glass Backdrop ---------- */
+
+.app-glass-shell {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--bg-base);
+  background-image: var(--ambient-mesh);
+  background-attachment: fixed;
+}
+
+.app-glass-shell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(36% 36% at 54% 48%, var(--accent-glow) 0%, transparent 72%);
+  opacity: 0.55;
+}
+
+.app-glass-shell > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- 4-Tier Glass Surface System ---------- */
+
+/* Tier 1: Shell chrome (TitleBar, Sidebar, headers, footers, secondary rails) */
+.glass-chrome {
+  background-color: var(--bg-sidebar);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  box-shadow: var(--surface-highlight);
+}
+
+/* Tier 2: Interactive Glass Cards */
+.surface-card {
+  background-color: var(--bg-surface);
+  background-image: var(--surface-sheen);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: var(--surface-highlight), var(--shadow-card);
+  transition:
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.surface-card-hover:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--surface-highlight-strong), var(--shadow-card-hover);
+}
+
+/* Tier 3: Dense Frosted Reading Sheet (Long-form reading, passages, guides, notes, explanations) */
+.glass-reading {
+  background-color: var(--bg-reading);
+  backdrop-filter: blur(26px) saturate(125%);
+  -webkit-backdrop-filter: blur(26px) saturate(125%);
+  box-shadow: var(--surface-highlight);
+}
+
+/* Tier 4: Floating Overlays (CommandPalette, ConfirmModal, Toast, WordSelectionPopover) */
+.glass-panel {
+  background-color: var(--bg-glass);
+  background-image: var(--surface-sheen);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  box-shadow: var(--surface-highlight-strong), var(--shadow-float);
+}
+
+/* Tier 4 Side Drawers (AI Explain Drawer, Mock Answer Sheet Drawer) */
+.glass-drawer {
+  background-color: var(--bg-glass);
+  background-image: var(--surface-sheen);
+  backdrop-filter: blur(28px) saturate(155%);
+  -webkit-backdrop-filter: blur(28px) saturate(155%);
+  box-shadow: var(--surface-highlight-strong), -16px 0 48px -12px rgba(0, 0, 0, 0.35);
+}
+
+/* Frosted Sticky Bar (Part 3/4 listening player over scrolling questions) */
+.glass-sticky {
+  background-color: transparent;
+}
+
+/* Modal backdrop scrim */
+.glass-backdrop {
+  background-color: var(--bg-backdrop);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Recessed tactile keycaps */
 .kbd-cap {
   display: inline-flex;
   align-items: center;
@@ -120,7 +292,7 @@ aside {
   border-radius: 6px;
   background: var(--bg-subtle);
   border: 1px solid var(--border-subtle);
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+  box-shadow: var(--kbd-shadow);
   color: var(--text-secondary);
   font-family: "JetBrains Mono", "Cascadia Mono", monospace;
   font-size: 11px;
@@ -128,32 +300,13 @@ aside {
   line-height: 1;
 }
 
-/* Tactile card surface with crisp top hairline highlight */
-.surface-card {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--surface-highlight), var(--shadow-card);
-  transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.surface-card-hover:hover {
-  border-color: var(--border-strong);
-}
-
-.glass-panel {
-  background-color: var(--bg-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: var(--surface-highlight), var(--shadow-float);
-}
-
 .btn-press {
-  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 150ms ease,
-    border-color 150ms ease,
-    color 150ms ease,
+  transition:
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 150ms ease;
 }
 
@@ -206,15 +359,15 @@ aside {
 }
 
 .animate-fade-up {
-  animation: ui-fade-up 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: ui-fade-up 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-scale-in {
-  animation: ui-scale-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: ui-scale-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-slide-left {
-  animation: ui-slide-left 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: ui-slide-left 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .wave-bar {
@@ -222,7 +375,7 @@ aside {
   animation: ui-wave-bar 820ms ease-in-out infinite;
 }
 
-/* Custom sleek scrollbars */
+/* Custom translucent scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -254,7 +407,7 @@ aside {
   filter: none;
 }
 
-/* Warm Charcoal Monochrome Markdown Typography (.md-prose) */
+/* Glassmorphism Markdown Typography (.md-prose) */
 .md-prose {
   color: var(--text-primary);
   font-size: 14.5px;
@@ -338,7 +491,7 @@ aside {
   padding: 0.65em 1em;
   border-left: 3px solid var(--border-strong);
   background: var(--bg-surface);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 10px 10px 0;
   color: var(--text-secondary);
 }
 
@@ -361,7 +514,7 @@ aside {
   margin: 0.9em 0;
   padding: 0.85em 1em;
   border-radius: 10px;
-  background: var(--bg-sidebar);
+  background: var(--bg-canvas);
   border: 1px solid var(--border-subtle);
   overflow-x: auto;
 }
@@ -382,6 +535,7 @@ aside {
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   overflow: hidden;
+  background: var(--bg-canvas);
 }
 
 .md-prose thead {
@@ -408,11 +562,22 @@ aside {
 }
 
 .md-prose tbody tr:nth-child(even) {
-  background: rgba(255, 255, 255, 0.015);
+  background: var(--bg-subtle);
 }
 
 .md-prose hr {
   border: none;
   border-top: 1px solid var(--border-subtle);
   margin: 1.4em 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

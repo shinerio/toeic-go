@@ -68,7 +68,7 @@ export function ExplanationPanel({
   };
 
   return (
-    <div className="selectable-text space-y-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+    <div className="glass-reading selectable-text space-y-4 rounded-xl border border-[var(--border-subtle)] p-4">
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
         <div className="flex items-center gap-2 text-[13px] font-semibold">
           <BookOpen size={15} strokeWidth={1.6} />

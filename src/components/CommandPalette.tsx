@@ -176,7 +176,7 @@ export function CommandPalette({
       {
         id: "act-theme",
         group: "快捷操作",
-        label: theme === "dark" ? "切换界面主题：纸墨浅色" : "切换界面主题：温润暗炭",
+        label: theme === "dark" ? "切换界面主题：浅色磨砂" : "切换界面主题：暗炭磨砂",
         hint: "外观",
         keywords: "theme dark light 主题 浅色 深色 暗黑",
         icon: theme === "dark" ? Sun : Moon,
@@ -333,7 +333,7 @@ export function CommandPalette({
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[85] flex items-start justify-center bg-black/50 pt-[12vh] backdrop-blur-[3px]"
+      className="glass-backdrop fixed inset-0 z-[85] flex items-start justify-center pt-[12vh]"
     >
       <div className="glass-panel animate-scale-in w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--border-strong)]">
         {/* Search Input */}
