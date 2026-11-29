@@ -256,6 +256,31 @@ export interface MockReportDto {
   finished_at: string | null;
 }
 
+export interface MockAbortedItemDto {
+  index: number;
+  question_id: string;
+  part: number;
+  q_no: number;
+  category: string;
+  chosen: string;
+  correct_answer: string;
+  is_correct: boolean;
+  elapsed_sec: number;
+}
+
+export interface MockAbortResultDto {
+  title: string;
+  mode: string;
+  total_questions: number;
+  answered_count: number;
+  correct_count: number;
+  wrong_count: number;
+  accuracy_pct: number;
+  elapsed_total_sec: number;
+  part_breakdown: PartTimingStatDto[];
+  answered_items: MockAbortedItemDto[];
+}
+
 export type MockSpec = "full" | "mini" | "listening_full" | "mini_listening" | "full_exam";
 export type StudyScope = "all" | "reading_only";
 

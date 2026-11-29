@@ -10,6 +10,7 @@ import { api } from "./lib/api";
 import type {
   AppOverview,
   CategoryStat,
+  MockAbortResultDto,
   MockReportDto,
   NavTab,
   PageImgFilter,
@@ -58,6 +59,8 @@ export default function App() {
   const [activeMockId, setActiveMockId] = useState<string | null>(null);
   const [activeQuestionCtx, setActiveQuestionCtx] = useState<{ id: string; stem: string } | null>(null);
   const [pendingMockReport, setPendingMockReport] = useState<MockReportDto | null>(null);
+  const [pendingMockAbortResult, setPendingMockAbortResult] =
+    useState<MockAbortResultDto | null>(null);
   const [cmdOpen, setCmdOpen] = useState(false);
 
   const showError = (err: unknown) => {
@@ -267,11 +270,25 @@ export default function App() {
             onChangePageImgFilter={handleChangeFilter}
             onPausedExit={() => {
               setActiveMockId(null);
+              setPendingMockAbortResult(null);
+              setActiveTab("mock");
+              void refreshData();
+            }}
+            onAbortedExit={(res) => {
+              setActiveMockId(null);
+              setPendingMockReport(null);
+              if (res.answered_count > 0) {
+                setPendingMockAbortResult(res);
+              } else {
+                setPendingMockAbortResult(null);
+                toast.info("已强制退出模考，未记录任何成绩与进度");
+              }
               setActiveTab("mock");
               void refreshData();
             }}
             onSubmitted={(rep) => {
               setActiveMockId(null);
+              setPendingMockAbortResult(null);
               setPendingMockReport(rep);
               setActiveTab("mock");
               void refreshData();
@@ -450,7 +467,9 @@ export default function App() {
             <MockExamPage
               showListening={showListening}
               initialReport={pendingMockReport}
+              initialAbortResult={pendingMockAbortResult}
               onClearInitialReport={() => setPendingMockReport(null)}
+              onClearInitialAbortResult={() => setPendingMockAbortResult(null)}
               onOpenMockRunner={(sid) => setActiveMockId(sid)}
               onOpenReviewSession={(sid) => setActiveSessionId(sid)}
             />

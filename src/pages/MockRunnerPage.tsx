@@ -12,6 +12,7 @@ import {
   Headphones,
   LayoutGrid,
   Lock,
+  LogOut,
   Pause,
   Send,
   X,
@@ -21,6 +22,7 @@ import { PageImageViewer } from "../components/PageImageViewer";
 import { toast } from "../components/ui";
 import { api } from "../lib/api";
 import type {
+  MockAbortResultDto,
   MockReportDto,
   PageImgFilter,
   QuestionItemDto,
@@ -32,6 +34,7 @@ interface MockRunnerPageProps {
   pageImgFilter: PageImgFilter;
   onChangePageImgFilter: (m: PageImgFilter) => void;
   onPausedExit: () => void;
+  onAbortedExit: (result: MockAbortResultDto) => void;
   onSubmitted: (report: MockReportDto) => void;
 }
 
@@ -86,6 +89,7 @@ export function MockRunnerPage({
   pageImgFilter,
   onChangePageImgFilter,
   onPausedExit,
+  onAbortedExit,
   onSubmitted,
 }: MockRunnerPageProps) {
   const [session, setSession] = useState<SessionDetailDto | null>(null);
@@ -95,6 +99,8 @@ export function MockRunnerPage({
   const [stageTransitionOpen, setStageTransitionOpen] = useState(false);
   const [stageTransitionAuto, setStageTransitionAuto] = useState(false);
   const [confirmAdvanceStage, setConfirmAdvanceStage] = useState(false);
+  const [exitModalOpen, setExitModalOpen] = useState(false);
+  const [exitingKind, setExitingKind] = useState<"pause" | "abort" | null>(null);
   const [examNotice, setExamNotice] = useState<{
     kind: "info" | "warn";
     text: string;
@@ -169,6 +175,8 @@ export function MockRunnerPage({
     setLoading(true);
     setStageTransitionOpen(false);
     setConfirmAdvanceStage(false);
+    setExitModalOpen(false);
+    setExitingKind(null);
     setConfirmSubmit(false);
     setExamNotice(null);
     setMockAudioRate(1.0);
@@ -259,9 +267,9 @@ export function MockRunnerPage({
     [session, isTwoStageExam, firstReadingIdx]
   );
 
-  // Strict countdown timer (Stage 1 timeout -> auto-lock listening & enter reading; Stage 2/single timeout -> auto-submit)
+  // Strict countdown timer (paused during stage transition or exit choice modal)
   useEffect(() => {
-    if (loading || !session || stageTransitionOpen) return;
+    if (loading || !session || stageTransitionOpen || exitModalOpen) return;
     const timer = window.setInterval(() => {
       setRemainingMs((prev) => {
         const next = Math.max(0, prev - 1000);
@@ -276,7 +284,7 @@ export function MockRunnerPage({
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [loading, session, stageTransitionOpen, isTwoStageExam, enterReadingStage, handleSubmitExam]);
+  }, [loading, session, stageTransitionOpen, exitModalOpen, isTwoStageExam, enterReadingStage, handleSubmitExam]);
 
   const currentQ: QuestionItemDto | undefined = session?.questions[index];
 
@@ -453,9 +461,30 @@ export function MockRunnerPage({
   );
 
   const handlePause = async () => {
-    const persistMs = computePersistRemainingMs(remainingRef.current, examStageRef.current);
-    await api.pauseMockSession(sessionId, persistMs, groupStart, examStageRef.current);
-    onPausedExit();
+    if (exitingKind) return;
+    setExitingKind("pause");
+    try {
+      const persistMs = computePersistRemainingMs(remainingRef.current, examStageRef.current);
+      await api.pauseMockSession(sessionId, persistMs, groupStart, examStageRef.current);
+      toast.info("已保存模考进度，下次可从模考中心断点续考");
+      onPausedExit();
+    } catch (e) {
+      toast.error(String(e));
+      setExitingKind(null);
+    }
+  };
+
+  const handleForceAbort = async () => {
+    if (exitingKind) return;
+    setExitingKind("abort");
+    try {
+      const persistMs = computePersistRemainingMs(remainingRef.current, examStageRef.current);
+      const res = await api.abortMockSession(sessionId, persistMs);
+      onAbortedExit(res);
+    } catch (e) {
+      toast.error(String(e));
+      setExitingKind(null);
+    }
   };
 
   const handleNextGroup = useCallback(() => {
@@ -476,8 +505,21 @@ export function MockRunnerPage({
   // Keyboard shortcuts during mock exam
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!currentQ || confirmSubmit || confirmAdvanceStage || stageTransitionOpen) return;
+      if (!currentQ) return;
       const k = e.key.toLowerCase();
+      if (k === "escape") {
+        if (exitModalOpen && !exitingKind) {
+          setExitModalOpen(false);
+        } else if (confirmSubmit) {
+          setConfirmSubmit(false);
+        } else if (confirmAdvanceStage) {
+          setConfirmAdvanceStage(false);
+        } else if (!stageTransitionOpen) {
+          setExitModalOpen(true);
+        }
+        return;
+      }
+      if (confirmSubmit || confirmAdvanceStage || stageTransitionOpen || exitModalOpen) return;
       const curFlag = Boolean(currentQ.user_answer?.is_flagged);
       const curChoice = currentQ.user_answer?.chosen ?? null;
 
@@ -501,6 +543,8 @@ export function MockRunnerPage({
     confirmSubmit,
     confirmAdvanceStage,
     stageTransitionOpen,
+    exitModalOpen,
+    exitingKind,
     persistChoiceFor,
     handleNextGroup,
     handlePrevGroup,
@@ -800,11 +844,12 @@ export function MockRunnerPage({
       <header className="glass-chrome flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
-            onClick={() => void handlePause()}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            onClick={() => setExitModalOpen(true)}
+            className="btn-press flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            title="退出考场（可选择保存进度或强制退出）"
           >
-            <Pause size={13} />
-            <span>暂停存进度</span>
+            <LogOut size={13} />
+            <span>退出考场</span>
           </button>
           <span className="truncate text-[13px] font-medium">{session.title}</span>
         </div>
@@ -1118,6 +1163,96 @@ export function MockRunnerPage({
               <BookOpen size={14} />
               <span>开始 75 分钟阅读考场</span>
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Exit Choice Modal: Save Progress vs Force Exit */}
+      {exitModalOpen && (
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !exitingKind) setExitModalOpen(false);
+          }}
+          className="glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div className="glass-panel animate-scale-in w-full max-w-md rounded-2xl border border-[var(--border-strong)] p-6">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[15.5px] font-semibold">
+                <LogOut size={17} className="text-[var(--text-secondary)]" />
+                <span>退出当前模考</span>
+              </div>
+              <button
+                type="button"
+                disabled={Boolean(exitingKind)}
+                onClick={() => setExitModalOpen(false)}
+                className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              当前已作答{" "}
+              <span className="font-mono-num font-semibold text-[var(--text-primary)]">
+                {answeredCount} / {session.questions.length}
+              </span>{" "}
+              题（倒计时已暂停）。请选择退出方式：
+            </p>
+
+            <div className="mt-4 space-y-2.5">
+              <button
+                type="button"
+                disabled={Boolean(exitingKind)}
+                onClick={() => void handlePause()}
+                style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                className="btn-press flex w-full items-start gap-3 rounded-xl px-4 py-3 text-left disabled:opacity-50"
+              >
+                <Pause size={16} className="mt-0.5 shrink-0" />
+                <div>
+                  <div className="text-[13.5px] font-semibold">
+                    {exitingKind === "pause" ? "正在保存进度…" : "保存进度，下次继续"}
+                  </div>
+                  <div className="mt-0.5 text-[11.5px] opacity-80">
+                    保留当前已选答案、阶段与剩余时间，可随时从模考大厅断点续考
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={Boolean(exitingKind)}
+                onClick={() => void handleForceAbort()}
+                style={{
+                  backgroundColor: "var(--wrong-bg)",
+                  borderColor: "var(--wrong-border)",
+                  color: "var(--wrong-fg)",
+                }}
+                className="btn-press flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left disabled:opacity-50"
+              >
+                <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                <div>
+                  <div className="text-[13.5px] font-semibold">
+                    {exitingKind === "abort" ? "正在结算已答题目…" : "强制退出（不记成绩与进度）"}
+                  </div>
+                  <div className="mt-0.5 text-[11.5px] opacity-85">
+                    {answeredCount > 0
+                      ? `仅展示已作答 ${answeredCount} 题的对错结果；不保存本次考试成绩、不入错题库、不保留进度`
+                      : "直接放弃本场模考，不保存任何记录与进度"}
+                  </div>
+                </div>
+              </button>
+            </div>
+
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                disabled={Boolean(exitingKind)}
+                onClick={() => setExitModalOpen(false)}
+                className="rounded-lg border border-[var(--border-subtle)] px-4 py-1.5 text-[12.5px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                继续作答
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -7,17 +7,27 @@ import {
   CheckCircle2,
   Clock,
   Headphones,
+  Info,
   Play,
   RotateCcw,
+  XCircle,
   Zap,
 } from "lucide-react";
 import { api } from "../lib/api";
-import type { MockReportDto, MockSessionSummaryDto, MockSpec, TestProgress } from "../lib/types";
+import type {
+  MockAbortResultDto,
+  MockReportDto,
+  MockSessionSummaryDto,
+  MockSpec,
+  TestProgress,
+} from "../lib/types";
 
 interface MockExamPageProps {
   showListening: boolean;
   initialReport: MockReportDto | null;
+  initialAbortResult: MockAbortResultDto | null;
   onClearInitialReport: () => void;
+  onClearInitialAbortResult: () => void;
   onOpenMockRunner: (sessionId: string) => void;
   onOpenReviewSession: (sessionId: string) => void;
 }
@@ -31,7 +41,9 @@ function formatDuration(sec: number): string {
 export function MockExamPage({
   showListening,
   initialReport,
+  initialAbortResult,
   onClearInitialReport,
+  onClearInitialAbortResult,
   onOpenMockRunner,
   onOpenReviewSession,
 }: MockExamPageProps) {
@@ -41,6 +53,8 @@ export function MockExamPage({
   const [selectedListenTest, setSelectedListenTest] = useState(1);
   const [selectedComboTest, setSelectedComboTest] = useState(1);
   const [report, setReport] = useState<MockReportDto | null>(initialReport);
+  const [abortResult, setAbortResult] = useState<MockAbortResultDto | null>(initialAbortResult);
+  const [abortFilter, setAbortFilter] = useState<"all" | "wrong" | "correct">("all");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -57,8 +71,19 @@ export function MockExamPage({
   }, [load]);
 
   useEffect(() => {
-    if (initialReport) setReport(initialReport);
+    if (initialReport) {
+      setReport(initialReport);
+      setAbortResult(null);
+    }
   }, [initialReport]);
+
+  useEffect(() => {
+    if (initialAbortResult) {
+      setAbortResult(initialAbortResult);
+      setAbortFilter("all");
+      setReport(null);
+    }
+  }, [initialAbortResult]);
 
   const readingTests = allTests.filter((t) => t.reading_total >= 50).map((t) => t.test_no);
   const listeningTests = allTests.filter((t) => t.listening_total >= 50).map((t) => t.test_no);
@@ -92,6 +117,206 @@ export function MockExamPage({
       setBusy(false);
     }
   };
+
+  // ---------- Ephemeral Force-Exit Answered-Only Result View ----------
+  if (abortResult) {
+    const filteredItems = abortResult.answered_items.filter((it) => {
+      if (abortFilter === "wrong") return !it.is_correct;
+      if (abortFilter === "correct") return it.is_correct;
+      return true;
+    });
+
+    return (
+      <div className="h-full overflow-y-auto px-8 py-7">
+        <div className="mx-auto max-w-4xl space-y-6">
+          <div className="flex items-center justify-between gap-3">
+            <button
+              onClick={() => {
+                setAbortResult(null);
+                onClearInitialAbortResult();
+                void load();
+              }}
+              className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-[12.5px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            >
+              <ArrowLeft size={14} />
+              <span>返回模考中心</span>
+            </button>
+
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--guess-border)] bg-[var(--guess-bg)] px-3 py-1 text-[12px] font-medium text-[var(--guess-fg)]">
+              <Info size={13} />
+              <span>强制退出临时结果 · 未记录成绩、未入错题库、未留进度</span>
+            </span>
+          </div>
+
+          {/* Summary Card */}
+          <div className="surface-card rounded-2xl p-6">
+            <div className="text-[12.5px] text-[var(--text-secondary)]">
+              {abortResult.title}（已强制退出 · 仅统计已作答题目）
+            </div>
+            <div className="mt-4 grid grid-cols-4 gap-4">
+              <div>
+                <div className="text-[12px] text-[var(--text-muted)]">已作答题数</div>
+                <div className="font-mono-num mt-1 text-3xl font-bold">
+                  {abortResult.answered_count}
+                </div>
+                <div className="font-mono-num text-[11.5px] text-[var(--text-secondary)]">
+                  本卷共 {abortResult.total_questions} 题
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] text-[var(--text-muted)]">已作答正确率</div>
+                <div className="font-mono-num mt-1 text-2xl font-semibold">
+                  {abortResult.accuracy_pct}%
+                </div>
+                <div className="font-mono-num text-[11.5px] text-[var(--text-secondary)]">
+                  仅按已答 {abortResult.answered_count} 题计算
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] text-[var(--text-muted)]">答对 / 答错</div>
+                <div className="font-mono-num mt-1 flex items-baseline gap-2 text-2xl font-semibold">
+                  <span className="text-[var(--correct-fg)]">{abortResult.correct_count}</span>
+                  <span className="text-[14px] text-[var(--text-muted)]">/</span>
+                  <span className="text-[var(--wrong-fg)]">{abortResult.wrong_count}</span>
+                </div>
+                <div className="text-[11.5px] text-[var(--text-secondary)]">不写入错题库</div>
+              </div>
+              <div>
+                <div className="text-[12px] text-[var(--text-muted)]">本轮耗时</div>
+                <div className="font-mono-num mt-1 text-2xl font-semibold">
+                  {formatDuration(abortResult.elapsed_total_sec)}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Per-Part Breakdown for Answered Questions Only */}
+          {abortResult.part_breakdown.length > 0 && (
+            <div className="surface-card rounded-2xl p-6">
+              <h3 className="text-[15px] font-semibold">已作答分 Part 表现</h3>
+              <div className="mt-4 space-y-2.5">
+                {abortResult.part_breakdown.map((p) => {
+                  const acc = p.answered > 0 ? Math.round((p.correct / p.answered) * 100) : 0;
+                  return (
+                    <div
+                      key={p.part}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono-num text-[14px] font-semibold">
+                          Part {p.part}
+                        </span>
+                        <span className="font-mono-num text-[12.5px] text-[var(--text-secondary)]">
+                          已答 {p.answered} 题 · 对 {p.correct} 题 ({acc}%)
+                        </span>
+                      </div>
+                      <span className="font-mono-num text-[12px] text-[var(--text-secondary)]">
+                        均耗 {p.avg_sec}s（红线 {p.redline_sec}s）
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Answered Question Details */}
+          <div className="surface-card rounded-2xl p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[15px] font-semibold">
+                已作答题目对错明细（{abortResult.answered_items.length} 题）
+              </h3>
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    { id: "all", label: `全部 (${abortResult.answered_items.length})` },
+                    { id: "wrong", label: `答错 (${abortResult.wrong_count})` },
+                    { id: "correct", label: `答对 (${abortResult.correct_count})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setAbortFilter(tab.id)}
+                    style={{
+                      backgroundColor:
+                        abortFilter === tab.id ? "var(--accent-bg)" : "var(--bg-subtle)",
+                      color:
+                        abortFilter === tab.id ? "var(--accent-fg)" : "var(--text-secondary)",
+                    }}
+                    className="rounded-lg px-2.5 py-1 text-[12px] font-medium"
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredItems.length === 0 ? (
+              <div className="py-8 text-center text-[13px] text-[var(--text-muted)]">
+                当前筛选下没有题目
+              </div>
+            ) : (
+              <div className="mt-4 space-y-2">
+                {filteredItems.map((it) => (
+                  <div
+                    key={it.question_id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-[12.5px]"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono-num font-semibold text-[var(--text-primary)]">
+                        第 {it.index} 题 · P{it.part} · Q{it.q_no}
+                      </span>
+                      {it.category && (
+                        <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">
+                          {it.category}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono-num text-[var(--text-secondary)]">
+                        你的答案{" "}
+                        <strong
+                          style={{
+                            color: it.is_correct ? "var(--correct-fg)" : "var(--wrong-fg)",
+                          }}
+                        >
+                          {it.chosen}
+                        </strong>
+                        {!it.is_correct && (
+                          <>
+                            {" "}
+                            · 正解{" "}
+                            <strong className="text-[var(--correct-fg)]">
+                              {it.correct_answer}
+                            </strong>
+                          </>
+                        )}
+                      </span>
+                      <span className="font-mono-num text-[11.5px] text-[var(--text-muted)]">
+                        {it.elapsed_sec}s
+                      </span>
+                      {it.is_correct ? (
+                        <span className="inline-flex items-center gap-1 rounded bg-[var(--correct-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--correct-fg)]">
+                          <CheckCircle2 size={11} />
+                          <span>正确</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded bg-[var(--wrong-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--wrong-fg)]">
+                          <XCircle size={11} />
+                          <span>错误</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // ---------- Diagnostic Report View ----------
   if (report) {
@@ -254,7 +479,7 @@ export function MockExamPage({
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight">全真与迷你模考</h1>
           <p className="mt-1 text-[13.5px] text-[var(--text-secondary)]">
-            考中不判分 · 倒计时归零自动交卷 · 随时可暂停断点续考 · 模考期间定时提醒自动静默
+            考中不判分 · 倒计时归零自动交卷 · 退出支持「保存进度续考」或「强制退出（仅看已答结果，不留记录）」
           </p>
         </div>
 

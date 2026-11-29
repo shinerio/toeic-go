@@ -11,6 +11,7 @@ import type {
   GistRestoreResultDto,
   GistStatusDto,
   GuideEntry,
+  MockAbortResultDto,
   MockReportDto,
   MockSessionSummaryDto,
   MockSpec,
@@ -182,6 +183,8 @@ export const api = {
       currentIndex,
       examStage: examStage ?? null,
     }),
+  abortMockSession: (sessionId: string, remainingMs: number) =>
+    invoke<MockAbortResultDto>("abort_mock_session", { sessionId, remainingMs }),
   submitMockSession: (sessionId: string, remainingMs: number) =>
     invoke<MockReportDto>("submit_mock_session", { sessionId, remainingMs }),
   getMockReport: (sessionId: string) =>

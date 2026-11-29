@@ -417,6 +417,7 @@ pub fn run() {
             commands::start_mock_session,
             commands::save_mock_answer,
             commands::pause_mock_session,
+            commands::abort_mock_session,
             commands::submit_mock_session,
             commands::get_mock_report,
             commands::start_session_wrong_review,

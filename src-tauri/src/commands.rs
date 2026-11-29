@@ -2596,6 +2596,183 @@ pub fn submit_mock_session(
     build_mock_report(&conn, &session_id)
 }
 
+#[derive(Serialize)]
+pub struct MockAbortedItemDto {
+    pub index: usize,
+    pub question_id: String,
+    pub part: i64,
+    pub q_no: i64,
+    pub category: String,
+    pub chosen: String,
+    pub correct_answer: String,
+    pub is_correct: bool,
+    pub elapsed_sec: f64,
+}
+
+#[derive(Serialize)]
+pub struct MockAbortResultDto {
+    pub title: String,
+    pub mode: String,
+    pub total_questions: i64,
+    pub answered_count: i64,
+    pub correct_count: i64,
+    pub wrong_count: i64,
+    pub accuracy_pct: i64,
+    pub elapsed_total_sec: i64,
+    pub part_breakdown: Vec<PartTimingStatDto>,
+    pub answered_items: Vec<MockAbortedItemDto>,
+}
+
+#[tauri::command]
+pub fn abort_mock_session(
+    db: State<'_, DbState>,
+    session_id: String,
+    remaining_ms: i64,
+) -> Result<MockAbortResultDto, String> {
+    let mut conn = db.conn.lock().map_err(|e| e.to_string())?;
+
+    let (mode, title, status, cfg_json, qids_json): (String, String, String, String, String) = conn
+        .query_row(
+            "SELECT mode, title, status, config_json, question_ids_json FROM practice_sessions WHERE id = ?1",
+            [&session_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .map_err(|e| format!("模考会话不存在: {}", e))?;
+
+    if status == "completed" {
+        return Err("该模考已交卷，不能强制退出".to_string());
+    }
+
+    let qids: Vec<String> = serde_json::from_str(&qids_json).unwrap_or_default();
+    let cfg: serde_json::Value = serde_json::from_str(&cfg_json).unwrap_or_default();
+    let default_dur = match mode.as_str() {
+        "mock_full" => 75 * 60 * 1000,
+        "mock_listening_full" => 45 * 60 * 1000,
+        "mock_exam_200" => 120 * 60 * 1000,
+        "mock_mini_listening" => 15 * 60 * 1000,
+        _ => 25 * 60 * 1000,
+    };
+    let duration_ms = cfg
+        .get("duration_ms")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(default_dur);
+    let elapsed_total_sec = ((duration_ms - remaining_ms.max(0)).max(0)) / 1000;
+
+    let total_questions = qids.len() as i64;
+    let mut answered_count = 0i64;
+    let mut correct_count = 0i64;
+    let mut part_acc: HashMap<i64, (i64, i64, i64)> = HashMap::new(); // part -> (answered, correct, sum_elapsed_ms)
+    let mut answered_items = Vec::new();
+
+    for (idx, qid) in qids.iter().enumerate() {
+        let ans: Option<(Option<String>, i64)> = conn
+            .query_row(
+                "SELECT chosen, elapsed_ms FROM answers WHERE session_id = ?1 AND question_id = ?2",
+                params![&session_id, qid],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .unwrap_or(None);
+
+        let Some((Some(chosen), el_ms)) = ans else {
+            continue;
+        };
+        let chosen_trim = chosen.trim().to_string();
+        if chosen_trim.is_empty() {
+            continue;
+        }
+
+        let (part, q_no, correct_ans, category): (i64, i64, String, String) = conn
+            .query_row(
+                "SELECT part, q_no, answer, category FROM bank.questions WHERE id = ?1",
+                [qid],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap_or((5, (idx + 1) as i64, String::new(), String::new()));
+
+        let is_correct = chosen_trim.eq_ignore_ascii_case(&correct_ans);
+        answered_count += 1;
+        if is_correct {
+            correct_count += 1;
+        }
+        let entry = part_acc.entry(part).or_insert((0, 0, 0));
+        entry.0 += 1;
+        if is_correct {
+            entry.1 += 1;
+        }
+        entry.2 += el_ms.max(0);
+
+        answered_items.push(MockAbortedItemDto {
+            index: idx + 1,
+            question_id: qid.clone(),
+            part,
+            q_no,
+            category,
+            chosen: chosen_trim,
+            correct_answer: correct_ans,
+            is_correct,
+            elapsed_sec: (((el_ms.max(0) as f64) / 1000.0) * 10.0).round() / 10.0,
+        });
+    }
+
+    let mut part_breakdown = Vec::new();
+    for (p, redline) in [
+        (1i64, 20.0_f64),
+        (2i64, 18.0_f64),
+        (3i64, 25.0_f64),
+        (4i64, 25.0_f64),
+        (5i64, 25.0_f64),
+        (6i64, 35.0_f64),
+        (7i64, 55.0_f64),
+    ] {
+        if let Some((ans, corr, sum_ms)) = part_acc.get(&p) {
+            if *ans > 0 {
+                let avg_sec = ((*sum_ms as f64) / 1000.0) / (*ans as f64);
+                part_breakdown.push(PartTimingStatDto {
+                    part: p,
+                    total: *ans,
+                    answered: *ans,
+                    correct: *corr,
+                    avg_sec: (avg_sec * 10.0).round() / 10.0,
+                    redline_sec: redline,
+                    over_redline: avg_sec > redline,
+                });
+            }
+        }
+    }
+
+    // Purge session & answers completely: zero exam result, zero progress, zero wrong_book/daily_stats impact
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    tx.execute("DELETE FROM answers WHERE session_id = ?1", params![&session_id])
+        .map_err(|e| format!("清理强制退出答题记录失败: {}", e))?;
+    tx.execute(
+        "DELETE FROM practice_sessions WHERE id = ?1 AND status != 'completed'",
+        params![&session_id],
+    )
+    .map_err(|e| format!("清理强制退出模考会话失败: {}", e))?;
+    tx.commit().map_err(|e| e.to_string())?;
+
+    let wrong_count = (answered_count - correct_count).max(0);
+    let accuracy_pct = if answered_count > 0 {
+        ((correct_count as f64 / answered_count as f64) * 100.0).round() as i64
+    } else {
+        0
+    };
+
+    Ok(MockAbortResultDto {
+        title,
+        mode,
+        total_questions,
+        answered_count,
+        correct_count,
+        wrong_count,
+        accuracy_pct,
+        elapsed_total_sec,
+        part_breakdown,
+        answered_items,
+    })
+}
+
 #[tauri::command]
 pub fn get_mock_report(
     db: State<'_, DbState>,
