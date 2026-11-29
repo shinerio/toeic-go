@@ -120,6 +120,7 @@ export interface SessionDetailDto {
   status: string;
   current_index: number;
   remaining_ms: number | null;
+  exam_stage?: "listening" | "reading" | null;
   total_count: number;
   questions: QuestionItemDto[];
 }

@@ -16,7 +16,7 @@ interface ListeningPlayerProps {
   extraActions?: React.ReactNode;
 }
 
-const RATES = [0.8, 1.0, 1.2, 1.5] as const;
+const RATES = [0.8, 1.0, 1.15, 1.25, 1.5] as const;
 
 function fmtSec(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return "00:00";
@@ -305,24 +305,33 @@ export function ListeningPlayer({
         </div>
 
         {/* Speed & Autoplay */}
-        {!examMode && (
+        {(onChangeRate || (!examMode && onChangeAutoPlay)) && (
           <div className="flex items-center gap-1.5">
-            <div className="flex items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5">
-              {RATES.map((r) => (
-                <button
-                  key={r}
-                  onClick={() => onChangeRate?.(r)}
-                  style={{
-                    backgroundColor: playbackRate === r ? "var(--bg-elevated)" : "transparent",
-                    color: playbackRate === r ? "var(--text-primary)" : "var(--text-muted)",
-                  }}
-                  className="font-mono-num rounded-md px-1.5 py-0.5 text-[11px] font-medium"
-                >
-                  {r}x
-                </button>
-              ))}
-            </div>
-            {onChangeAutoPlay && (
+            {onChangeRate && (
+              <div
+                className="flex items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5"
+                title={examMode ? "临时调整听力倍速（默认考场原速 1.0x）" : "调整播放倍速（快捷键 [ / ]）"}
+              >
+                {RATES.map((r) => (
+                  <button
+                    key={r}
+                    onClick={() => onChangeRate(r)}
+                    style={{
+                      backgroundColor:
+                        Math.abs(playbackRate - r) < 0.01 ? "var(--bg-elevated)" : "transparent",
+                      color:
+                        Math.abs(playbackRate - r) < 0.01
+                          ? "var(--text-primary)"
+                          : "var(--text-muted)",
+                    }}
+                    className="font-mono-num rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors hover:text-[var(--text-primary)]"
+                  >
+                    {r}x
+                  </button>
+                ))}
+              </div>
+            )}
+            {!examMode && onChangeAutoPlay && (
               <button
                 onClick={() => onChangeAutoPlay(!autoPlay)}
                 style={{

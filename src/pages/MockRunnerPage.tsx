@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
+  Bell,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   FileImage,
@@ -8,11 +11,14 @@ import {
   Flag,
   Headphones,
   LayoutGrid,
+  Lock,
   Pause,
   Send,
+  X,
 } from "lucide-react";
 import { ListeningPlayer } from "../components/ListeningPlayer";
 import { PageImageViewer } from "../components/PageImageViewer";
+import { toast } from "../components/ui";
 import { api } from "../lib/api";
 import type {
   MockReportDto,
@@ -29,8 +35,12 @@ interface MockRunnerPageProps {
   onSubmitted: (report: MockReportDto) => void;
 }
 
+type ExamStage = "listening" | "reading";
+
 const OPTION_KEYS_4 = ["A", "B", "C", "D"] as const;
 const OPTION_KEYS_3 = ["A", "B", "C"] as const;
+const LISTENING_STAGE_MS = 45 * 60 * 1000;
+const READING_STAGE_MS = 75 * 60 * 1000;
 
 function formatMs(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -42,11 +52,11 @@ function formatMs(ms: number): string {
 function defaultDurationMs(mode: string): number {
   switch (mode) {
     case "mock_full":
-      return 75 * 60 * 1000;
+      return READING_STAGE_MS;
     case "mock_listening_full":
-      return 45 * 60 * 1000;
+      return LISTENING_STAGE_MS;
     case "mock_exam_200":
-      return 120 * 60 * 1000;
+      return LISTENING_STAGE_MS + READING_STAGE_MS;
     case "mock_mini_listening":
       return 15 * 60 * 1000;
     default:
@@ -80,7 +90,17 @@ export function MockRunnerPage({
 }: MockRunnerPageProps) {
   const [session, setSession] = useState<SessionDetailDto | null>(null);
   const [index, setIndex] = useState(0);
-  const [remainingMs, setRemainingMs] = useState(75 * 60 * 1000);
+  const [remainingMs, setRemainingMs] = useState(READING_STAGE_MS);
+  const [examStage, setExamStage] = useState<ExamStage | null>(null);
+  const [stageTransitionOpen, setStageTransitionOpen] = useState(false);
+  const [stageTransitionAuto, setStageTransitionAuto] = useState(false);
+  const [confirmAdvanceStage, setConfirmAdvanceStage] = useState(false);
+  const [examNotice, setExamNotice] = useState<{
+    kind: "info" | "warn";
+    text: string;
+  } | null>(null);
+  const [mockAudioRate, setMockAudioRate] = useState(1.0);
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
@@ -91,25 +111,107 @@ export function MockRunnerPage({
   const draggingRef = useRef(false);
   const qStartRef = useRef<number>(Date.now());
   const remainingRef = useRef<number>(remainingMs);
+  const examStageRef = useRef<ExamStage | null>(examStage);
   const autoSubmittedRef = useRef(false);
+  const firedMilestonesRef = useRef<Set<string>>(new Set());
+  const noticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     remainingRef.current = remainingMs;
   }, [remainingMs]);
 
   useEffect(() => {
+    examStageRef.current = examStage;
+  }, [examStage]);
+
+  const showExamPrompt = useCallback((kind: "info" | "warn", text: string) => {
+    setExamNotice({ kind, text });
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setExamNotice(null);
+    }, 7000);
+    if (kind === "warn") {
+      toast.info(text);
+    } else {
+      toast.info(text);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const firstReadingIdx = useMemo(() => {
+    if (!session) return -1;
+    return session.questions.findIndex((q) => q.part >= 5);
+  }, [session]);
+
+  const isTwoStageExam = Boolean(session?.mode === "mock_exam_200" && firstReadingIdx > 0);
+
+  const computePersistRemainingMs = useCallback(
+    (stageMs: number, stage: ExamStage | null) => {
+      if (isTwoStageExam && stage === "listening") {
+        return Math.max(0, stageMs) + READING_STAGE_MS;
+      }
+      return Math.max(0, stageMs);
+    },
+    [isTwoStageExam]
+  );
+
+  useEffect(() => {
     let active = true;
     setLoading(true);
+    setStageTransitionOpen(false);
+    setConfirmAdvanceStage(false);
+    setConfirmSubmit(false);
+    setExamNotice(null);
+    setMockAudioRate(1.0);
+    autoSubmittedRef.current = false;
+    firedMilestonesRef.current = new Set();
+
     api
       .getSessionDetail(sessionId)
       .then((detail) => {
         if (!active) return;
         setSession(detail);
-        const startIdx = Math.min(detail.current_index, Math.max(0, detail.questions.length - 1));
-        setIndex(startIdx);
-        const initMs = detail.remaining_ms ?? defaultDurationMs(detail.mode);
-        setRemainingMs(initMs);
-        remainingRef.current = initMs;
+
+        const readingStart = detail.questions.findIndex((q) => q.part >= 5);
+        const twoStage = detail.mode === "mock_exam_200" && readingStart > 0;
+        const savedTotalMs = detail.remaining_ms ?? defaultDurationMs(detail.mode);
+
+        if (twoStage) {
+          const inReadingStage =
+            detail.exam_stage === "reading" ||
+            savedTotalMs <= READING_STAGE_MS ||
+            detail.current_index >= readingStart;
+          const stage: ExamStage = inReadingStage ? "reading" : "listening";
+          const stageMs = inReadingStage
+            ? Math.min(READING_STAGE_MS, Math.max(0, savedTotalMs))
+            : Math.min(LISTENING_STAGE_MS, Math.max(0, savedTotalMs - READING_STAGE_MS));
+          const startIdx = inReadingStage
+            ? Math.max(readingStart, Math.min(detail.current_index, detail.questions.length - 1))
+            : Math.min(Math.max(0, detail.current_index), readingStart - 1);
+
+          setExamStage(stage);
+          examStageRef.current = stage;
+          setRemainingMs(stageMs);
+          remainingRef.current = stageMs;
+          setIndex(startIdx);
+        } else {
+          setExamStage(null);
+          examStageRef.current = null;
+          setRemainingMs(savedTotalMs);
+          remainingRef.current = savedTotalMs;
+          const startIdx = Math.min(detail.current_index, Math.max(0, detail.questions.length - 1));
+          setIndex(startIdx);
+        }
+
         qStartRef.current = Date.now();
       })
       .finally(() => active && setLoading(false));
@@ -123,28 +225,135 @@ export function MockRunnerPage({
     autoSubmittedRef.current = true;
     setSubmitting(true);
     try {
-      const report = await api.submitMockSession(sessionId, remainingRef.current);
+      const persistMs = computePersistRemainingMs(remainingRef.current, examStageRef.current);
+      const report = await api.submitMockSession(sessionId, persistMs);
       onSubmitted(report);
     } catch {
       autoSubmittedRef.current = false;
       setSubmitting(false);
     }
-  }, [sessionId, submitting, onSubmitted]);
+  }, [sessionId, submitting, onSubmitted, computePersistRemainingMs]);
 
-  // Strict countdown timer (auto-submits at 0)
+  const enterReadingStage = useCallback(
+    async (autoTriggered: boolean) => {
+      if (!session || !isTwoStageExam || firstReadingIdx < 0) return;
+      if (examStageRef.current === "reading") return;
+
+      setConfirmAdvanceStage(false);
+      setSheetOpen(false);
+      setExamStage("reading");
+      examStageRef.current = "reading";
+      setRemainingMs(READING_STAGE_MS);
+      remainingRef.current = READING_STAGE_MS;
+      setIndex(firstReadingIdx);
+      setStageTransitionAuto(autoTriggered);
+      setStageTransitionOpen(true);
+      firedMilestonesRef.current = new Set();
+
+      try {
+        await api.pauseMockSession(session.id, READING_STAGE_MS, firstReadingIdx, "reading");
+      } catch {
+        // ignore persistence error; next answer will persist again
+      }
+    },
+    [session, isTwoStageExam, firstReadingIdx]
+  );
+
+  // Strict countdown timer (Stage 1 timeout -> auto-lock listening & enter reading; Stage 2/single timeout -> auto-submit)
   useEffect(() => {
-    if (loading || !session) return;
+    if (loading || !session || stageTransitionOpen) return;
     const timer = window.setInterval(() => {
       setRemainingMs((prev) => {
         const next = Math.max(0, prev - 1000);
-        if (next === 0 && !autoSubmittedRef.current) {
-          void handleSubmitExam();
+        if (next === 0) {
+          if (isTwoStageExam && examStageRef.current === "listening") {
+            void enterReadingStage(true);
+          } else if (!autoSubmittedRef.current) {
+            void handleSubmitExam();
+          }
         }
         return next;
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [loading, session, handleSubmitExam]);
+  }, [loading, session, stageTransitionOpen, isTwoStageExam, enterReadingStage, handleSubmitExam]);
+
+  const currentQ: QuestionItemDto | undefined = session?.questions[index];
+
+  // Authentic exam proctor milestone prompts
+  useEffect(() => {
+    if (loading || !session || stageTransitionOpen || !currentQ) return;
+    const fired = firedMilestonesRef.current;
+
+    const triggerOnce = (key: string, kind: "info" | "warn", msg: string) => {
+      if (fired.has(key)) return;
+      fired.add(key);
+      showExamPrompt(kind, msg);
+    };
+
+    const isListeningStage =
+      (isTwoStageExam && examStage === "listening") || session.mode === "mock_listening_full";
+    const isReadingStage =
+      (isTwoStageExam && examStage === "reading") || session.mode === "mock_full";
+
+    if (isListeningStage) {
+      if (remainingMs <= 10 * 60 * 1000 && remainingMs > 9 * 60 * 1000 + 50_000) {
+        triggerOnce(
+          "L-10",
+          "info",
+          isTwoStageExam
+            ? "考场报时：第一阶段听力剩余 10 分钟，结束后将自动锁定听力"
+            : "考场报时：距离听力结束还有 10 分钟"
+        );
+      } else if (remainingMs <= 5 * 60 * 1000 && remainingMs > 4 * 60 * 1000 + 50_000) {
+        triggerOnce(
+          "L-5",
+          "warn",
+          isTwoStageExam
+            ? "听力最后 5 分钟！请检查答题卡，归零后自动锁定听力并切入阅读"
+            : "听力最后 5 分钟！请抓紧检查未答题"
+        );
+      } else if (remainingMs <= 60 * 1000 && remainingMs > 50_000) {
+        triggerOnce(
+          "L-1",
+          "warn",
+          isTwoStageExam
+            ? "听力最后 1 分钟，即将自动锁定并进入 75 分钟阅读阶段"
+            : "听力最后 1 分钟，时间到将自动交卷"
+        );
+      }
+    } else if (isReadingStage) {
+      // 15 min elapsed milestone (60:00 remaining): P5 + P6 target pacing check
+      if (remainingMs <= 60 * 60 * 1000 && remainingMs > 59 * 60 * 1000 + 50_000) {
+        triggerOnce(
+          "R-60",
+          currentQ.part <= 6 ? "warn" : "info",
+          currentQ.part <= 6
+            ? "节奏提示：阅读已用 15 分钟，建议尽快完成 P5/P6 进入 Part 7"
+            : "节奏提示：阅读已用 15 分钟，已进入 Part 7，配速非常理想！"
+        );
+      } else if (remainingMs <= 20 * 60 * 1000 && remainingMs > 19 * 60 * 1000 + 50_000) {
+        triggerOnce("R-20", "info", "考场报时：距离阅读结束还有 20 分钟");
+      } else if (remainingMs <= 15 * 60 * 1000 && remainingMs > 14 * 60 * 1000 + 50_000) {
+        triggerOnce("R-15", "info", "考场报时：距离阅读结束还有 15 分钟");
+      } else if (remainingMs <= 10 * 60 * 1000 && remainingMs > 9 * 60 * 1000 + 50_000) {
+        triggerOnce("R-10", "warn", "考场报时：距离阅读结束还有 10 分钟，请注意未答题");
+      } else if (remainingMs <= 5 * 60 * 1000 && remainingMs > 4 * 60 * 1000 + 50_000) {
+        triggerOnce(
+          "R-5",
+          "warn",
+          "考场最后 5 分钟！请检查答题卡漏答题，时间到将自动交卷"
+        );
+      }
+    } else {
+      // Mini mocks (15m / 25m)
+      if (remainingMs <= 5 * 60 * 1000 && remainingMs > 4 * 60 * 1000 + 50_000) {
+        triggerOnce("M-5", "warn", "考场提示：剩余最后 5 分钟，请注意时间分配");
+      } else if (remainingMs <= 60 * 1000 && remainingMs > 50_000) {
+        triggerOnce("M-1", "warn", "最后 1 分钟，时间到将自动交卷");
+      }
+    }
+  }, [loading, session, stageTransitionOpen, currentQ, remainingMs, isTwoStageExam, examStage, showExamPrompt]);
 
   // Split-pane drag
   useEffect(() => {
@@ -163,8 +372,6 @@ export function MockRunnerPage({
     };
   }, []);
 
-  const currentQ: QuestionItemDto | undefined = session?.questions[index];
-
   const [groupStart, groupEnd] = useMemo(() => {
     if (!session || !session.questions.length) return [0, 0];
     return getMockGroupRange(session.questions, index);
@@ -177,6 +384,13 @@ export function MockRunnerPage({
 
   const isMultiGroup = groupQuestions.length > 1;
 
+  // Stage bounds for two-stage full exam
+  const stageMinIdx = isTwoStageExam && examStage === "reading" ? firstReadingIdx : 0;
+  const stageMaxIdx =
+    isTwoStageExam && examStage === "listening"
+      ? firstReadingIdx - 1
+      : Math.max(0, (session?.questions.length ?? 1) - 1);
+
   useEffect(() => {
     qStartRef.current = Date.now();
     if (currentQ?.passage && currentQ.part >= 6) {
@@ -188,6 +402,9 @@ export function MockRunnerPage({
   const persistChoiceFor = useCallback(
     async (qIdx: number, chosen: string | null, flagged: boolean) => {
       if (!session) return;
+      if (isTwoStageExam && examStage === "reading" && qIdx < firstReadingIdx) return;
+      if (isTwoStageExam && examStage === "listening" && qIdx >= firstReadingIdx) return;
+
       const targetQ = session.questions[qIdx];
       if (!targetQ) return;
       if (targetQ.part === 2 && chosen === "D") return;
@@ -213,14 +430,16 @@ export function MockRunnerPage({
           ),
         };
       });
+      const persistMs = computePersistRemainingMs(remainingRef.current, examStageRef.current);
       await api.saveMockAnswer(
         session.id,
         targetQ.id,
         chosen,
         flagged,
         deltaMs,
-        remainingRef.current,
-        qIdx
+        persistMs,
+        qIdx,
+        examStageRef.current
       );
       // In Part 3/4 group, advance keyboard focus to next sub-question when user chooses an answer
       if (chosen !== null) {
@@ -230,31 +449,34 @@ export function MockRunnerPage({
         }
       }
     },
-    [session]
+    [session, isTwoStageExam, examStage, firstReadingIdx, computePersistRemainingMs]
   );
 
   const handlePause = async () => {
-    await api.pauseMockSession(sessionId, remainingRef.current, groupStart);
+    const persistMs = computePersistRemainingMs(remainingRef.current, examStageRef.current);
+    await api.pauseMockSession(sessionId, persistMs, groupStart, examStageRef.current);
     onPausedExit();
   };
 
   const handleNextGroup = useCallback(() => {
     if (!session) return;
-    if (groupEnd + 1 < session.questions.length) {
+    if (groupEnd < stageMaxIdx) {
       setIndex(groupEnd + 1);
+    } else if (isTwoStageExam && examStage === "listening") {
+      setConfirmAdvanceStage(true);
     }
-  }, [session, groupEnd]);
+  }, [session, groupEnd, stageMaxIdx, isTwoStageExam, examStage]);
 
   const handlePrevGroup = useCallback(() => {
-    if (!session || groupStart <= 0) return;
+    if (!session || groupStart <= stageMinIdx) return;
     const [prevStart] = getMockGroupRange(session.questions, groupStart - 1);
-    setIndex(prevStart);
-  }, [session, groupStart]);
+    setIndex(Math.max(stageMinIdx, prevStart));
+  }, [session, groupStart, stageMinIdx]);
 
   // Keyboard shortcuts during mock exam
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!currentQ || confirmSubmit) return;
+      if (!currentQ || confirmSubmit || confirmAdvanceStage || stageTransitionOpen) return;
       const k = e.key.toLowerCase();
       const curFlag = Boolean(currentQ.user_answer?.is_flagged);
       const curChoice = currentQ.user_answer?.chosen ?? null;
@@ -273,7 +495,16 @@ export function MockRunnerPage({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentQ, index, confirmSubmit, persistChoiceFor, handleNextGroup, handlePrevGroup]);
+  }, [
+    currentQ,
+    index,
+    confirmSubmit,
+    confirmAdvanceStage,
+    stageTransitionOpen,
+    persistChoiceFor,
+    handleNextGroup,
+    handlePrevGroup,
+  ]);
 
   if (loading || !session || !currentQ) {
     return (
@@ -285,6 +516,11 @@ export function MockRunnerPage({
 
   const answeredCount = session.questions.filter((q) => q.user_answer?.chosen).length;
   const unansweredCount = session.questions.length - answeredCount;
+  const listeningQuestions = isTwoStageExam ? session.questions.slice(0, firstReadingIdx) : [];
+  const readingQuestions = isTwoStageExam ? session.questions.slice(firstReadingIdx) : [];
+  const listeningAnswered = listeningQuestions.filter((q) => q.user_answer?.chosen).length;
+  const readingAnswered = readingQuestions.filter((q) => q.user_answer?.chosen).length;
+
   const isListening = currentQ.part >= 1 && currentQ.part <= 4;
   const isPart67 = currentQ.part >= 6;
   const hasPart1Photo = currentQ.part === 1 && currentQ.image_files.length > 0;
@@ -318,7 +554,9 @@ export function MockRunnerPage({
               }
             : undefined
         }
-        className={compactCard ? "glass-reading space-y-3 rounded-xl border p-4 transition-colors" : "space-y-4"}
+        className={
+          compactCard ? "glass-reading space-y-3 rounded-xl border p-4 transition-colors" : "space-y-4"
+        }
       >
         <div className="flex items-center justify-between">
           <span className="font-mono-num flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[12px] font-medium">
@@ -431,6 +669,8 @@ export function MockRunnerPage({
             audioUrl={currentQ.audio_url}
             durationMs={currentQ.audio_duration_ms}
             autoPlay
+            playbackRate={mockAudioRate}
+            onChangeRate={setMockAudioRate}
             examMode
           />
         </div>
@@ -455,14 +695,15 @@ export function MockRunnerPage({
 
       <div className="flex items-center justify-between pt-3">
         <button
-          disabled={groupStart === 0}
+          disabled={groupStart <= stageMinIdx}
           onClick={handlePrevGroup}
           className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-3.5 py-2 text-[13px] text-[var(--text-secondary)] disabled:opacity-30"
         >
           <ChevronLeft size={14} />
           <span>{isMultiGroup ? "上一段" : "上一题"}</span>
         </button>
-        {groupEnd + 1 < session.questions.length ? (
+
+        {groupEnd < stageMaxIdx ? (
           <button
             onClick={handleNextGroup}
             style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
@@ -470,6 +711,15 @@ export function MockRunnerPage({
           >
             <span>{isMultiGroup ? "下一段" : "下一题"}</span>
             <ChevronRight size={14} />
+          </button>
+        ) : isTwoStageExam && examStage === "listening" ? (
+          <button
+            onClick={() => setConfirmAdvanceStage(true)}
+            style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+            className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-[13px] font-semibold"
+          >
+            <span>结束听力 · 进入阅读阶段</span>
+            <ArrowRight size={14} />
           </button>
         ) : (
           <button
@@ -485,32 +735,118 @@ export function MockRunnerPage({
     </div>
   );
 
+  const renderSheetButtons = (
+    slice: QuestionItemDto[],
+    offset: number,
+    locked: boolean,
+    notStarted: boolean
+  ) => (
+    <div className="grid grid-cols-5 content-start gap-1.5">
+      {slice.map((q, localIdx) => {
+        const idx = offset + localIdx;
+        const isCur = idx >= groupStart && idx <= groupEnd;
+        const isAns = Boolean(q.user_answer?.chosen);
+        const isFlag = Boolean(q.user_answer?.is_flagged);
+        return (
+          <button
+            key={q.id}
+            disabled={locked}
+            onClick={() => {
+              if (notStarted) {
+                toast.info("请先完成第一阶段听力，或点击顶部「进入阅读」开启阅读阶段");
+                return;
+              }
+              setIndex(idx);
+              setSheetOpen(false);
+            }}
+            style={{
+              borderColor: isCur
+                ? "var(--text-primary)"
+                : isFlag
+                  ? "var(--guess-border)"
+                  : "var(--border-subtle)",
+              backgroundColor: isFlag
+                ? "var(--guess-bg)"
+                : isAns
+                  ? "var(--bg-elevated)"
+                  : "var(--bg-canvas)",
+              color: isFlag
+                ? "var(--guess-fg)"
+                : isAns
+                  ? "var(--text-primary)"
+                  : "var(--text-muted)",
+            }}
+            className={`font-mono-num rounded-lg border py-1.5 text-[12px] font-medium ${
+              locked ? "cursor-not-allowed opacity-45" : notStarted ? "opacity-50" : ""
+            }`}
+            title={
+              locked
+                ? "听力阶段已结束并锁定"
+                : notStarted
+                  ? "第二阶段阅读尚未开始"
+                  : `跳转第 ${idx + 1} 题`
+            }
+          >
+            {idx + 1}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div className="relative flex h-full flex-col">
       {/* Top Exam Bar */}
       <header className="glass-chrome flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
           <button
             onClick={() => void handlePause()}
-            className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
           >
             <Pause size={13} />
             <span>暂停存进度</span>
           </button>
-          <span className="text-[13px] font-medium">{session.title}</span>
+          <span className="truncate text-[13px] font-medium">{session.title}</span>
         </div>
 
-        {/* Countdown */}
-        <div className="flex items-center gap-4">
+        {/* Center Stage Badge + Countdown */}
+        <div className="flex shrink-0 items-center gap-3">
+          {isTwoStageExam && examStage && (
+            <span
+              style={
+                examStage === "listening"
+                  ? {
+                      backgroundColor: "var(--guess-bg)",
+                      borderColor: "var(--guess-border)",
+                      color: "var(--guess-fg)",
+                    }
+                  : {
+                      backgroundColor: "var(--correct-bg)",
+                      borderColor: "var(--correct-border)",
+                      color: "var(--correct-fg)",
+                    }
+              }
+              className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11.5px] font-medium"
+            >
+              {examStage === "listening" ? <Headphones size={12} /> : <BookOpen size={12} />}
+              <span>{examStage === "listening" ? "第一阶段 · 听力 45m" : "第二阶段 · 阅读 75m"}</span>
+            </span>
+          )}
+
           <span style={{ color: timerColor }} className="font-mono-num text-[17px] font-semibold">
             {formatMs(remainingMs)}
           </span>
+
           <span className="font-mono-num text-[12px] text-[var(--text-secondary)]">
-            已答 {answeredCount} / {session.questions.length}
+            {isTwoStageExam && examStage === "listening"
+              ? `听力 ${listeningAnswered}/${listeningQuestions.length}`
+              : isTwoStageExam && examStage === "reading"
+                ? `阅读 ${readingAnswered}/${readingQuestions.length}`
+                : `已答 ${answeredCount}/${session.questions.length}`}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {isPart67 && (currentQ.passage?.source_pages.length ?? 0) > 0 && (
             <div className="flex items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5">
               <button
@@ -546,15 +882,59 @@ export function MockRunnerPage({
             <span>答题卡</span>
           </button>
 
-          <button
-            onClick={() => setConfirmSubmit(true)}
-            style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
-            className="rounded-lg px-3 py-1 text-[12.5px] font-semibold"
-          >
-            交卷
-          </button>
+          {isTwoStageExam && examStage === "listening" ? (
+            <button
+              onClick={() => setConfirmAdvanceStage(true)}
+              style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+              className="flex items-center gap-1 rounded-lg px-3 py-1 text-[12px] font-semibold"
+            >
+              <span>进入阅读</span>
+              <ArrowRight size={12} />
+            </button>
+          ) : (
+            <button
+              onClick={() => setConfirmSubmit(true)}
+              style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+              className="rounded-lg px-3 py-1 text-[12.5px] font-semibold"
+            >
+              交卷
+            </button>
+          )}
         </div>
       </header>
+
+      {/* Non-intrusive Exam Proctor Milestone Prompt Bar */}
+      {examNotice && (
+        <div
+          style={
+            examNotice.kind === "warn"
+              ? {
+                  backgroundColor: "var(--guess-bg)",
+                  borderBottomColor: "var(--guess-border)",
+                  color: "var(--guess-fg)",
+                }
+              : {
+                  backgroundColor: "var(--bg-elevated)",
+                  borderBottomColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
+                }
+          }
+          className="animate-fade-up flex shrink-0 items-center justify-between border-b px-5 py-1.5 text-[12.5px] font-medium backdrop-blur-md"
+        >
+          <div className="flex items-center gap-2">
+            <Bell size={13} className="shrink-0" />
+            <span>{examNotice.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExamNotice(null)}
+            className="rounded p-0.5 opacity-75 hover:opacity-100"
+            title="关闭提示"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       {/* Main Content */}
       {isSplit ? (
@@ -610,49 +990,134 @@ export function MockRunnerPage({
           <div className="mb-3 flex items-center justify-between">
             <span className="text-[13.5px] font-semibold">模考答题卡</span>
             <span className="font-mono-num text-[11.5px] text-[var(--text-muted)]">
-              已答 {answeredCount}/{session.questions.length}
+              总已答 {answeredCount}/{session.questions.length}
             </span>
           </div>
-          <div className="grid flex-1 grid-cols-5 content-start gap-1.5 overflow-y-auto">
-            {session.questions.map((q, idx) => {
-              const isCur = idx >= groupStart && idx <= groupEnd;
-              const isAns = Boolean(q.user_answer?.chosen);
-              const isFlag = Boolean(q.user_answer?.is_flagged);
-              return (
-                <button
-                  key={q.id}
-                  onClick={() => {
-                    setIndex(idx);
-                    setSheetOpen(false);
-                  }}
-                  style={{
-                    borderColor: isCur
-                      ? "var(--text-primary)"
-                      : isFlag
-                        ? "var(--guess-border)"
-                        : "var(--border-subtle)",
-                    backgroundColor: isFlag
-                      ? "var(--guess-bg)"
-                      : isAns
-                        ? "var(--bg-elevated)"
-                        : "var(--bg-canvas)",
-                    color: isFlag
-                      ? "var(--guess-fg)"
-                      : isAns
-                        ? "var(--text-primary)"
-                        : "var(--text-muted)",
-                  }}
-                  className="font-mono-num rounded-lg border py-1.5 text-[12px] font-medium"
-                >
-                  {idx + 1}
-                </button>
-              );
-            })}
+
+          <div className="flex-1 space-y-4 overflow-y-auto pr-0.5">
+            {isTwoStageExam ? (
+              <>
+                <div>
+                  <div className="mb-2 flex items-center justify-between text-[11.5px] font-medium text-[var(--text-secondary)]">
+                    <span className="flex items-center gap-1">
+                      {examStage === "reading" ? <Lock size={11} /> : <Headphones size={11} />}
+                      <span>
+                        第一阶段 · 听力{examStage === "reading" ? "（已锁定）" : ""}
+                      </span>
+                    </span>
+                    <span className="font-mono-num text-[var(--text-muted)]">
+                      {listeningAnswered}/{listeningQuestions.length}
+                    </span>
+                  </div>
+                  {renderSheetButtons(listeningQuestions, 0, examStage === "reading", false)}
+                </div>
+
+                <div className="border-t border-[var(--border-subtle)] pt-3">
+                  <div className="mb-2 flex items-center justify-between text-[11.5px] font-medium text-[var(--text-secondary)]">
+                    <span className="flex items-center gap-1">
+                      <BookOpen size={11} />
+                      <span>
+                        第二阶段 · 阅读{examStage === "listening" ? "（未开启）" : ""}
+                      </span>
+                    </span>
+                    <span className="font-mono-num text-[var(--text-muted)]">
+                      {readingAnswered}/{readingQuestions.length}
+                    </span>
+                  </div>
+                  {renderSheetButtons(
+                    readingQuestions,
+                    firstReadingIdx,
+                    false,
+                    examStage === "listening"
+                  )}
+                </div>
+              </>
+            ) : (
+              renderSheetButtons(session.questions, 0, false, false)
+            )}
           </div>
+
           <div className="mt-3 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3 text-[11px] text-[var(--text-muted)]">
-            <span>白底: 已答</span>
+            <span>亮底: 已答</span>
             <span className="text-[var(--guess-fg)]">琥珀: 标疑</span>
             <span>暗底: 未答</span>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Early Advance from Listening Stage -> Reading Stage */}
+      {confirmAdvanceStage && (
+        <div className="glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="glass-panel animate-scale-in w-full max-w-md rounded-2xl border border-[var(--border-strong)] p-6">
+            <div className="flex items-center gap-2 text-[15px] font-semibold">
+              <AlertTriangle size={18} className="text-[var(--guess-fg)]" />
+              <span>提前结束听力并进入阅读阶段？</span>
+            </div>
+            <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              当前听力阶段已答{" "}
+              <span className="font-mono-num font-semibold text-[var(--text-primary)]">
+                {listeningAnswered}/{listeningQuestions.length}
+              </span>{" "}
+              题（剩余 {formatMs(remainingMs)}）。按正式托业规则，进入第二阶段阅读（独立 75 分钟）后，
+              <strong className="text-[var(--text-primary)]">听力答题卡将被锁定且不可返回修改</strong>。
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                onClick={() => setConfirmAdvanceStage(false)}
+                className="rounded-lg border border-[var(--border-subtle)] px-4 py-1.5 text-[13px] text-[var(--text-secondary)]"
+              >
+                继续检查听力
+              </button>
+              <button
+                onClick={() => void enterReadingStage(false)}
+                style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                className="flex items-center gap-1 rounded-lg px-4 py-1.5 text-[13px] font-semibold"
+              >
+                <span>锁定听力并进入阅读</span>
+                <ArrowRight size={13} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Stage 1 -> Stage 2 Transition Brief Modal (timer paused until user clicks Start Reading) */}
+      {stageTransitionOpen && (
+        <div className="glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="glass-panel animate-scale-in w-full max-w-md rounded-2xl border border-[var(--border-strong)] p-6">
+            <div className="flex items-center gap-2 text-[15.5px] font-semibold">
+              <Lock size={17} className="text-[var(--guess-fg)]" />
+              <span>
+                {stageTransitionAuto
+                  ? "第一阶段听力 45 分钟已结束"
+                  : "第一阶段听力已完成并锁定"}
+              </span>
+            </div>
+            <p className="mt-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              听力部分已作答{" "}
+              <span className="font-mono-num font-semibold text-[var(--text-primary)]">
+                {listeningAnswered} / {listeningQuestions.length}
+              </span>{" "}
+              题并自动锁定。接下来进入 <strong className="text-[var(--text-primary)]">第二阶段阅读考场（独立限时 75 分钟）</strong>。
+            </p>
+            <div className="mt-3.5 space-y-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[12px] text-[var(--text-secondary)]">
+              <div className="font-medium text-[var(--text-primary)]">推荐考场节奏（915 分策略）：</div>
+              <div>• Q101–148（P5 + P6）：控制在 15 分钟内完成</div>
+              <div>• Q149–170（P7 短文）：先看题再回原文定位</div>
+              <div>• Q171–200（P7 长文/多篇）：先通读全文再做题，最后 20/15/10/5 分钟系统自动报时</div>
+            </div>
+            <button
+              onClick={() => {
+                setStageTransitionOpen(false);
+                qStartRef.current = Date.now();
+                showExamPrompt("info", "第二阶段阅读开始（75 分钟）· 目标：15 分钟内完成 P5/P6");
+              }}
+              style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+              className="btn-press mt-5 flex w-full items-center justify-center gap-1.5 rounded-lg py-2.5 text-[13.5px] font-semibold"
+            >
+              <BookOpen size={14} />
+              <span>开始 75 分钟阅读考场</span>
+            </button>
           </div>
         </div>
       )}

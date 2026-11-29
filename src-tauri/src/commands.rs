@@ -139,6 +139,7 @@ pub struct SessionDetailDto {
     pub status: String,
     pub current_index: i64,
     pub remaining_ms: Option<i64>,
+    pub exam_stage: Option<String>,
     pub total_count: usize,
     pub questions: Vec<QuestionItemDto>,
 }
@@ -657,7 +658,8 @@ pub fn get_session_detail(
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let today = today_str();
 
-    let (mode, title, status, qids_json, current_index, remaining_ms): (
+    let (mode, title, status, cfg_json, qids_json, current_index, remaining_ms): (
+        String,
         String,
         String,
         String,
@@ -666,11 +668,15 @@ pub fn get_session_detail(
         Option<i64>,
     ) = conn
         .query_row(
-            "SELECT mode, title, status, question_ids_json, current_index, remaining_ms FROM practice_sessions WHERE id = ?1",
+            "SELECT mode, title, status, config_json, question_ids_json, current_index, remaining_ms FROM practice_sessions WHERE id = ?1",
             [&session_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
         )
         .map_err(|e| format!("会话不存在: {}", e))?;
+
+    let exam_stage: Option<String> = serde_json::from_str::<serde_json::Value>(&cfg_json)
+        .ok()
+        .and_then(|v| v.get("stage").and_then(|s| s.as_str()).map(|s| s.to_string()));
 
     let qids: Vec<String> = serde_json::from_str(&qids_json).map_err(|e| e.to_string())?;
 
@@ -858,6 +864,7 @@ pub fn get_session_detail(
         status,
         current_index,
         remaining_ms,
+        exam_stage,
         total_count: questions.len(),
         questions,
     })
@@ -1387,6 +1394,7 @@ pub fn set_setting(
         "study_scope",
         "audio_autoplay",
         "audio_rate",
+        "listening_blind_retry",
         "flashcard_auto_pronounce",
         "word_select_auto_pronounce",
         "gist_token",
@@ -2209,7 +2217,7 @@ pub fn start_mock_session(
                 .collect();
             (
                 "mock_exam_200",
-                format!("听读全真联考 · Test {:02} (120 分钟)", tno),
+                format!("听读全真联考 · Test {:02} (听力45m + 阅读75m)", tno),
                 120 * 60 * 1000,
                 ids,
             )
@@ -2334,7 +2342,19 @@ pub fn start_mock_session(
 
     let id = Uuid::new_v4().to_string();
     let qids_json = serde_json::to_string(&qids).map_err(|e| e.to_string())?;
-    let cfg = serde_json::json!({ "spec": spec, "test_no": test_no, "duration_ms": duration_ms }).to_string();
+    let cfg = if mode == "mock_exam_200" {
+        serde_json::json!({
+            "spec": spec,
+            "test_no": test_no,
+            "duration_ms": duration_ms,
+            "stage": "listening",
+            "listening_ms": 45 * 60 * 1000,
+            "reading_ms": 75 * 60 * 1000
+        })
+        .to_string()
+    } else {
+        serde_json::json!({ "spec": spec, "test_no": test_no, "duration_ms": duration_ms }).to_string()
+    };
 
     conn.execute(
         "
@@ -2349,6 +2369,35 @@ pub fn start_mock_session(
     Ok(id)
 }
 
+fn update_session_exam_stage(
+    conn: &rusqlite::Connection,
+    session_id: &str,
+    exam_stage: Option<&str>,
+) -> Result<(), String> {
+    let Some(stage) = exam_stage else {
+        return Ok(());
+    };
+    let raw_cfg: String = conn
+        .query_row(
+            "SELECT config_json FROM practice_sessions WHERE id = ?1",
+            [session_id],
+            |r| r.get(0),
+        )
+        .unwrap_or_else(|_| "{}".to_string());
+    let mut val: serde_json::Value =
+        serde_json::from_str(&raw_cfg).unwrap_or_else(|_| serde_json::json!({}));
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert("stage".to_string(), serde_json::Value::String(stage.to_string()));
+    }
+    let updated_cfg = serde_json::to_string(&val).map_err(|e| e.to_string())?;
+    conn.execute(
+        "UPDATE practice_sessions SET config_json = ?1 WHERE id = ?2 AND status != 'completed'",
+        params![updated_cfg, session_id],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn save_mock_answer(
     db: State<'_, DbState>,
@@ -2359,6 +2408,7 @@ pub fn save_mock_answer(
     elapsed_ms: i64,
     remaining_ms: i64,
     current_index: i64,
+    exam_stage: Option<String>,
 ) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let now = now_iso();
@@ -2390,6 +2440,7 @@ pub fn save_mock_answer(
         params![remaining_ms.max(0), current_index.max(0), &session_id],
     )
     .map_err(|e| e.to_string())?;
+    update_session_exam_stage(&conn, &session_id, exam_stage.as_deref())?;
 
     Ok(())
 }
@@ -2400,6 +2451,7 @@ pub fn pause_mock_session(
     session_id: String,
     remaining_ms: i64,
     current_index: i64,
+    exam_stage: Option<String>,
 ) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute(
@@ -2407,6 +2459,7 @@ pub fn pause_mock_session(
         params![remaining_ms.max(0), current_index.max(0), &session_id],
     )
     .map_err(|e| e.to_string())?;
+    update_session_exam_stage(&conn, &session_id, exam_stage.as_deref())?;
     Ok(())
 }
 

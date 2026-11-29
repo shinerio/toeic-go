@@ -157,7 +157,8 @@ export const api = {
     isFlagged: boolean,
     elapsedMs: number,
     remainingMs: number,
-    currentIndex: number
+    currentIndex: number,
+    examStage?: "listening" | "reading" | null
   ) =>
     invoke<void>("save_mock_answer", {
       sessionId,
@@ -167,9 +168,20 @@ export const api = {
       elapsedMs,
       remainingMs,
       currentIndex,
+      examStage: examStage ?? null,
     }),
-  pauseMockSession: (sessionId: string, remainingMs: number, currentIndex: number) =>
-    invoke<void>("pause_mock_session", { sessionId, remainingMs, currentIndex }),
+  pauseMockSession: (
+    sessionId: string,
+    remainingMs: number,
+    currentIndex: number,
+    examStage?: "listening" | "reading" | null
+  ) =>
+    invoke<void>("pause_mock_session", {
+      sessionId,
+      remainingMs,
+      currentIndex,
+      examStage: examStage ?? null,
+    }),
   submitMockSession: (sessionId: string, remainingMs: number) =>
     invoke<MockReportDto>("submit_mock_session", { sessionId, remainingMs }),
   getMockReport: (sessionId: string) =>

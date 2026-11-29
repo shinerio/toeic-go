@@ -46,6 +46,7 @@ export default function App() {
   const [studyScope, setStudyScope] = useState<StudyScope>("all");
   const [audioAutoPlay, setAudioAutoPlay] = useState(true);
   const [audioRate, setAudioRate] = useState(1.0);
+  const [listeningBlindRetry, setListeningBlindRetry] = useState(true);
   const [flashcardAutoPronounce, setFlashcardAutoPronounce] = useState(true);
   const [wordSelectAutoPronounce, setWordSelectAutoPronounce] = useState(true);
 
@@ -80,6 +81,7 @@ export default function App() {
       setAudioAutoPlay((settings.audio_autoplay ?? "1") !== "0");
       const parsedRate = Number(settings.audio_rate ?? "1.0");
       setAudioRate(Number.isFinite(parsedRate) && parsedRate >= 0.5 && parsedRate <= 2.0 ? parsedRate : 1.0);
+      setListeningBlindRetry((settings.listening_blind_retry ?? "1") !== "0");
       setFlashcardAutoPronounce((settings.flashcard_auto_pronounce ?? "1") !== "0");
       setWordSelectAutoPronounce((settings.word_select_auto_pronounce ?? "1") !== "0");
 
@@ -179,6 +181,11 @@ export default function App() {
   const handleChangeAudioRate = (next: number) => {
     setAudioRate(next);
     void api.setSetting("audio_rate", String(next)).catch(() => {});
+  };
+
+  const handleChangeListeningBlindRetry = (next: boolean) => {
+    setListeningBlindRetry(next);
+    void api.setSetting("listening_blind_retry", next ? "1" : "0").catch(() => {});
   };
 
   const handleChangeFlashcardAutoPronounce = (next: boolean) => {
@@ -310,8 +317,10 @@ export default function App() {
             onChangePageImgFilter={handleChangeFilter}
             audioAutoPlay={audioAutoPlay}
             audioRate={audioRate}
+            listeningBlindRetry={listeningBlindRetry}
             onChangeAudioAutoPlay={handleChangeAudioAutoPlay}
             onChangeAudioRate={handleChangeAudioRate}
+            onChangeListeningBlindRetry={handleChangeListeningBlindRetry}
             onActiveQuestionChange={setActiveQuestionCtx}
             onExit={() => {
               setActiveSessionId(null);
@@ -469,6 +478,7 @@ export default function App() {
               studyScope={studyScope}
               audioAutoPlay={audioAutoPlay}
               audioRate={audioRate}
+              listeningBlindRetry={listeningBlindRetry}
               flashcardAutoPronounce={flashcardAutoPronounce}
               wordSelectAutoPronounce={wordSelectAutoPronounce}
               onChangeTheme={handleChangeTheme}
@@ -477,6 +487,7 @@ export default function App() {
               onChangeStudyScope={handleChangeStudyScope}
               onChangeAudioAutoPlay={handleChangeAudioAutoPlay}
               onChangeAudioRate={handleChangeAudioRate}
+              onChangeListeningBlindRetry={handleChangeListeningBlindRetry}
               onChangeFlashcardAutoPronounce={handleChangeFlashcardAutoPronounce}
               onChangeWordSelectAutoPronounce={handleChangeWordSelectAutoPronounce}
               onResourcesImported={refreshData}

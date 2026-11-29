@@ -346,11 +346,11 @@ export function MockExamPage({
               <div>
                 <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
                   <Award size={14} />
-                  <span>120 分钟 · 200 题听读全真联考</span>
+                  <span>听力 45 分钟 + 阅读 75 分钟 · 两段独立计时</span>
                 </div>
                 <h2 className="mt-2 text-[17px] font-semibold">听读全真联考 (990 分制)</h2>
                 <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                  按正式托业考试流程依次完成 100 道听力 + 100 道阅读，交卷分别换算听力分 + 阅读分 = 10–990 托业总预估分。
+                  严格模拟正式托业两段独立考场：先完成 45 分钟听力（结束自动锁定不可回改），再切入 75 分钟阅读并配考场节点报时，交卷换算 10–990 总估分。
                 </p>
                 <div className="mt-4">
                   <div className="mb-1.5 text-[12px] text-[var(--text-muted)]">

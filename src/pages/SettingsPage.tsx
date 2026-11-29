@@ -78,6 +78,7 @@ interface SettingsPageProps {
   studyScope: StudyScope;
   audioAutoPlay: boolean;
   audioRate: number;
+  listeningBlindRetry: boolean;
   flashcardAutoPronounce: boolean;
   wordSelectAutoPronounce: boolean;
   onChangeTheme: (t: ThemeMode) => void;
@@ -86,6 +87,7 @@ interface SettingsPageProps {
   onChangeStudyScope: (s: StudyScope) => Promise<void>;
   onChangeAudioAutoPlay: (v: boolean) => void;
   onChangeAudioRate: (r: number) => void;
+  onChangeListeningBlindRetry: (v: boolean) => void;
   onChangeFlashcardAutoPronounce: (v: boolean) => void;
   onChangeWordSelectAutoPronounce: (v: boolean) => void;
   onResourcesImported: () => Promise<void>;
@@ -99,6 +101,7 @@ export function SettingsPage({
   studyScope,
   audioAutoPlay,
   audioRate,
+  listeningBlindRetry,
   flashcardAutoPronounce,
   wordSelectAutoPronounce,
   onChangeTheme,
@@ -107,6 +110,7 @@ export function SettingsPage({
   onChangeStudyScope,
   onChangeAudioAutoPlay,
   onChangeAudioRate,
+  onChangeListeningBlindRetry,
   onChangeFlashcardAutoPronounce,
   onChangeWordSelectAutoPronounce,
   onResourcesImported,
@@ -796,9 +800,26 @@ export function SettingsPage({
 
                   <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
                     <div>
+                      <div className="text-[13.5px] font-medium">听力答错盲听重听再选（精听模式）</div>
+                      <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                        答错时不直接剧透正确答案，可点击「重听再选」反复盲听或随时「手动揭晓答案」
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={listeningBlindRetry}
+                      onChange={(v) => {
+                        onChangeListeningBlindRetry(v);
+                        toast.info(v ? "已开启听力答错重听再选" : "已切换为答错立即揭晓答案");
+                      }}
+                      label="听力答错盲听重听再选"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                    <div>
                       <div className="text-[13.5px] font-medium">默认播放语速</div>
                       <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
-                        练题时可随时在播放器中临时调整倍速
+                        日常推荐 1.25x 提速训练，练题时也可随时点击倍速或按 [ / ] 调整
                       </div>
                     </div>
                     <SegmentedControl
@@ -808,7 +829,8 @@ export function SettingsPage({
                       options={[
                         { value: 0.8, label: "0.8x" },
                         { value: 1.0, label: "1.0x" },
-                        { value: 1.2, label: "1.2x" },
+                        { value: 1.15, label: "1.15x" },
+                        { value: 1.25, label: "1.25x" },
                         { value: 1.5, label: "1.5x" },
                       ]}
                     />

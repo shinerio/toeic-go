@@ -35,8 +35,10 @@ interface PracticePageProps {
   onChangePageImgFilter: (m: PageImgFilter) => void;
   audioAutoPlay: boolean;
   audioRate: number;
+  listeningBlindRetry: boolean;
   onChangeAudioAutoPlay: (v: boolean) => void;
   onChangeAudioRate: (r: number) => void;
+  onChangeListeningBlindRetry: (v: boolean) => void;
   onExit: () => void;
   onQuickMore: () => Promise<void>;
   onGoWrongBook: () => void;
@@ -45,6 +47,7 @@ interface PracticePageProps {
 
 const OPTION_KEYS_4 = ["A", "B", "C", "D"] as const;
 const OPTION_KEYS_3 = ["A", "B", "C"] as const;
+const AUDIO_RATES = [0.8, 1.0, 1.15, 1.25, 1.5] as const;
 
 function formatSeconds(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -79,8 +82,10 @@ export function PracticePage({
   onChangePageImgFilter,
   audioAutoPlay,
   audioRate,
+  listeningBlindRetry,
   onChangeAudioAutoPlay,
   onChangeAudioRate,
+  onChangeListeningBlindRetry,
   onExit,
   onQuickMore,
   onGoWrongBook,
@@ -94,6 +99,8 @@ export function PracticePage({
   // Per-question UI states keyed by question.id (supports multi-question Part 3/4 groups cleanly)
   const [expandedExplMap, setExpandedExplMap] = useState<Record<string, boolean>>({});
   const [preGuessMap, setPreGuessMap] = useState<Record<string, boolean>>({});
+  const [retryWrongMap, setRetryWrongMap] = useState<Record<string, string[]>>({});
+  const [retrySolvedMap, setRetrySolvedMap] = useState<Record<string, string>>({});
   const [bannerMap, setBannerMap] = useState<
     Record<string, { kind: "cooldown" | "mastered" | "guessed"; text: string }>
   >({});
@@ -121,6 +128,8 @@ export function PracticePage({
     setFinishedScreen(false);
     setExpandedExplMap({});
     setPreGuessMap({});
+    setRetryWrongMap({});
+    setRetrySolvedMap({});
     setBannerMap({});
     setAiQuestionId(null);
     lastAudioIdRef.current = null;
@@ -246,12 +255,51 @@ export function PracticePage({
     }
   }, [transcriptVisible, handleRevealTranscriptAndReplay]);
 
+  const handleRevealAnswer = useCallback((qid: string, openExplanation = true) => {
+    setRetryWrongMap((prev) => {
+      if (!(qid in prev)) return prev;
+      const next = { ...prev };
+      delete next[qid];
+      return next;
+    });
+    if (openExplanation) {
+      setExpandedExplMap((m) => ({ ...m, [qid]: true }));
+    }
+  }, []);
+
   const handleChooseFor = useCallback(
     async (qIdx: number, letter: string) => {
       if (!session) return;
       const targetQ = session.questions[qIdx];
-      if (!targetQ || targetQ.user_answer) return;
+      if (!targetQ) return;
       if (targetQ.part === 2 && letter === "D") return;
+
+      // Case 2: Blind-retry attempt on an already-submitted listening wrong question
+      const pendingTried = retryWrongMap[targetQ.id];
+      if (targetQ.user_answer) {
+        if (!pendingTried || pendingTried.includes(letter)) return;
+        if (letter === targetQ.answer) {
+          setRetryWrongMap((prev) => {
+            const next = { ...prev };
+            delete next[targetQ.id];
+            return next;
+          });
+          setRetrySolvedMap((prev) => ({ ...prev, [targetQ.id]: letter }));
+          setBannerMap((m) => ({
+            ...m,
+            [targetQ.id]: {
+              kind: "mastered",
+              text: "重听后选对了！因首遍作答有误，本题已自动收录错题库供日后巩固",
+            },
+          }));
+        } else {
+          setRetryWrongMap((prev) => ({
+            ...prev,
+            [targetQ.id]: [...(prev[targetQ.id] ?? []), letter],
+          }));
+        }
+        return;
+      }
 
       const isGuessed = Boolean(preGuessMap[targetQ.id]);
       const elapsedMs = Date.now() - questionStartRef.current;
@@ -284,10 +332,14 @@ export function PracticePage({
           return { ...prev, questions: nextQuestions };
         });
 
-        // For Reading, auto-expand explanation; for Listening, keep hidden until user toggles E / reveals transcript
-        if (targetQ.part >= 5) {
+        const holdBlindRetry = targetQ.part <= 4 && !res.is_correct && listeningBlindRetry;
+        if (holdBlindRetry) {
+          setRetryWrongMap((prev) => ({ ...prev, [targetQ.id]: [letter] }));
+        } else if (targetQ.part >= 5) {
+          // For Reading, auto-expand explanation; for Listening, keep hidden until user toggles E / reveals transcript
           setExpandedExplMap((m) => ({ ...m, [targetQ.id]: true }));
         }
+
         if (res.just_mastered) {
           setBannerMap((m) => ({
             ...m,
@@ -328,7 +380,7 @@ export function PracticePage({
         setError(String(e));
       }
     },
-    [session, preGuessMap]
+    [session, preGuessMap, listeningBlindRetry, retryWrongMap]
   );
 
   const handleToggleGuessFor = useCallback(
@@ -403,21 +455,25 @@ export function PracticePage({
       if (!session || !currentQ) return;
       const qIsListening = currentQ.part >= 1 && currentQ.part <= 4;
 
-      // In a Part 3/4 group, keyboard picks the focused unanswered question (or first unanswered in group)
+      // In a Part 3/4 group, keyboard picks the focused unanswered/retrying question
       let targetIdx = index;
-      if (isMultiGroup && currentQ.user_answer) {
-        const firstUnans = groupQuestions.findIndex((q) => !q.user_answer);
-        if (firstUnans >= 0) targetIdx = groupStart + firstUnans;
+      const isPendingForInput = (q: QuestionItemDto) =>
+        !q.user_answer || Boolean(retryWrongMap[q.id]);
+      if (isMultiGroup && !isPendingForInput(currentQ)) {
+        const firstPending = groupQuestions.findIndex(isPendingForInput);
+        if (firstPending >= 0) targetIdx = groupStart + firstPending;
       }
       const targetQ = session.questions[targetIdx];
-      const allGroupAnswered = groupQuestions.every((q) => Boolean(q.user_answer));
+      const allGroupRevealed = groupQuestions.every(
+        (q) => Boolean(q.user_answer) && !retryWrongMap[q.id]
+      );
 
-      if (targetQ && !targetQ.user_answer) {
+      if (targetQ && isPendingForInput(targetQ)) {
         if (k === "1" || k === "a") void handleChooseFor(targetIdx, "A");
         else if (k === "2" || k === "b") void handleChooseFor(targetIdx, "B");
         else if (k === "3" || k === "c") void handleChooseFor(targetIdx, "C");
         else if ((k === "4" || k === "d") && targetQ.part !== 2) void handleChooseFor(targetIdx, "D");
-      } else if (allGroupAnswered) {
+      } else if (allGroupRevealed) {
         if (k === "enter" || k === " ") {
           e.preventDefault();
           handleNext();
@@ -437,12 +493,30 @@ export function PracticePage({
           e.preventDefault();
           setTogglePlaySignal((n) => n + 1);
           return;
+        } else if (k === "[" || k === "]") {
+          e.preventDefault();
+          let curRateIdx = 1;
+          for (let i = 0; i < AUDIO_RATES.length; i++) {
+            if (Math.abs(AUDIO_RATES[i] - audioRate) < Math.abs(AUDIO_RATES[curRateIdx] - audioRate)) {
+              curRateIdx = i;
+            }
+          }
+          const nextIdx =
+            k === "["
+              ? Math.max(0, curRateIdx - 1)
+              : Math.min(AUDIO_RATES.length - 1, curRateIdx + 1);
+          onChangeAudioRate(AUDIO_RATES[nextIdx]);
+          return;
         }
       }
 
       if (k === "e" && currentQ.user_answer) {
-        setExpandedExplMap((m) => ({ ...m, [currentQ.id]: !m[currentQ.id] }));
-      } else if (k === "a" && currentQ.user_answer) {
+        if (retryWrongMap[currentQ.id]) {
+          handleRevealAnswer(currentQ.id, true);
+        } else {
+          setExpandedExplMap((m) => ({ ...m, [currentQ.id]: !m[currentQ.id] }));
+        }
+      } else if (k === "a" && currentQ.user_answer && !retryWrongMap[currentQ.id]) {
         setAiQuestionId((cur) => (cur === currentQ.id ? null : currentQ.id));
       } else if (k === "m") {
         void handleToggleGuessFor(targetIdx);
@@ -462,7 +536,11 @@ export function PracticePage({
     groupQuestions,
     isMultiGroup,
     finishedScreen,
+    retryWrongMap,
+    audioRate,
+    onChangeAudioRate,
     handleChooseFor,
+    handleRevealAnswer,
     handleNext,
     handlePrev,
     handleToggleGuessFor,
@@ -624,6 +702,10 @@ export function PracticePage({
     const qGuess = Boolean(preGuessMap[q.id]);
     const qExplOpen = Boolean(expandedExplMap[q.id]);
     const qBanner = bannerMap[q.id];
+    const qRetryTried = retryWrongMap[q.id];
+    const isBlindPending = Boolean(qUserAns && qRetryTried && qRetryTried.length > 0);
+    const isRevealed = Boolean(qUserAns && !isBlindPending);
+    const solvedOnRetry = Boolean(retrySolvedMap[q.id]);
     const optKeys = q.part === 2 ? OPTION_KEYS_3 : OPTION_KEYS_4;
     const isFocusedInGroup = compactGroupCard && qIdx === index;
 
@@ -733,10 +815,17 @@ export function PracticePage({
             const text = hideOptionText ? `听音辨析选项 ${letter}` : q.options[letter] ?? "";
             const isChosen = qUserAns?.chosen === letter;
             const isAnswer = q.answer === letter;
+            const isTriedWrong = Boolean(isBlindPending && qRetryTried?.includes(letter));
+            const optionDisabled = isRevealed || isTriedWrong;
 
             let borderColor = "var(--border-subtle)";
             let bgColor = compactGroupCard ? "var(--bg-canvas)" : "var(--bg-reading)";
-            if (qUserAns) {
+            if (isBlindPending) {
+              if (isTriedWrong) {
+                borderColor = "var(--wrong-border)";
+                bgColor = "var(--wrong-bg)";
+              }
+            } else if (isRevealed) {
               if (isAnswer) {
                 borderColor = "var(--correct-border)";
                 bgColor = "var(--correct-bg)";
@@ -749,7 +838,7 @@ export function PracticePage({
             return (
               <button
                 key={letter}
-                disabled={Boolean(qUserAns)}
+                disabled={optionDisabled}
                 onClick={(e) => {
                   e.stopPropagation();
                   void handleChooseFor(qIdx, letter);
@@ -775,19 +864,25 @@ export function PracticePage({
                 </div>
 
                 <div className="mt-0.5 shrink-0">
-                  {qUserAns && isAnswer && (
-                    <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--correct-fg)]">
-                      <CheckCircle2 size={15} />
-                      <span>正确</span>
-                    </span>
-                  )}
-                  {qUserAns && isChosen && !isAnswer && (
+                  {isBlindPending && isTriedWrong && (
                     <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--wrong-fg)]">
                       <XCircle size={15} />
-                      <span>你的选择</span>
+                      <span>已排除</span>
                     </span>
                   )}
-                  {!qUserAns && (!compactGroupCard || isFocusedInGroup) && (
+                  {isRevealed && isAnswer && (
+                    <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--correct-fg)]">
+                      <CheckCircle2 size={15} />
+                      <span>{solvedOnRetry ? "重听答对" : "正确"}</span>
+                    </span>
+                  )}
+                  {isRevealed && isChosen && !isAnswer && (
+                    <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--wrong-fg)]">
+                      <XCircle size={15} />
+                      <span>{solvedOnRetry ? "首遍误选" : "你的选择"}</span>
+                    </span>
+                  )}
+                  {!optionDisabled && (!compactGroupCard || isFocusedInGroup) && (
                     <span className="font-mono-num text-[11px] text-[var(--text-muted)] opacity-0 transition-opacity group-hover:opacity-100">
                       按 {oIdx + 1}
                     </span>
@@ -797,6 +892,50 @@ export function PracticePage({
             );
           })}
         </div>
+
+        {/* Blind-retry bar for wrong listening attempt (no spoiler until user retries or reveals) */}
+        {isBlindPending && (
+          <div
+            style={{
+              borderColor: "var(--guess-border)",
+              backgroundColor: "var(--guess-bg)",
+            }}
+            className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5"
+          >
+            <div className="text-[12.5px] font-medium text-[var(--guess-fg)]">
+              第 {qRetryTried?.length ?? 1} 次作答有误 · 正确答案已隐藏，请盲听重选或手动揭晓
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setReplaySignal((n) => n + 1);
+                }}
+                style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                className="btn-press flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold hover:opacity-90"
+              >
+                <RotateCcw size={12.5} />
+                <span>重听再选</span>
+                {(!compactGroupCard || isFocusedInGroup) && (
+                  <span className="kbd-cap ml-0.5 !border-black/20 !bg-black/15 !text-inherit">R</span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleRevealAnswer(q.id, true);
+                }}
+                className="btn-press flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+              >
+                <Eye size={12.5} />
+                <span>手动揭晓答案</span>
+                {(!compactGroupCard || isFocusedInGroup) && <span className="kbd-cap ml-0.5">E</span>}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Cooldown / Mastered / Guessed Banner */}
         {qBanner && (
@@ -815,7 +954,7 @@ export function PracticePage({
         )}
 
         {/* Per-question explanation action row */}
-        {qUserAns && (
+        {isRevealed && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
             <div className="flex items-center gap-3">
               <button
@@ -853,7 +992,7 @@ export function PracticePage({
         )}
 
         {/* Per-question Explanation Panel */}
-        {qUserAns && qExplOpen && (
+        {isRevealed && qExplOpen && (
           <ExplanationPanel
             question={q}
             showPassageTranslation={Boolean(q.passage)}
@@ -1115,6 +1254,23 @@ export function PracticePage({
 
         {/* Right controls */}
         <div className="flex items-center gap-3">
+          {isListening && (
+            <button
+              type="button"
+              onClick={() => onChangeListeningBlindRetry(!listeningBlindRetry)}
+              style={{
+                backgroundColor: listeningBlindRetry ? "var(--guess-bg)" : "transparent",
+                borderColor: listeningBlindRetry ? "var(--guess-border)" : "var(--border-subtle)",
+                color: listeningBlindRetry ? "var(--guess-fg)" : "var(--text-muted)",
+              }}
+              className="btn-press flex items-center gap-1 rounded-md border px-2 py-1 text-[11.5px] font-medium"
+              title="开启后听力答错不直接显示答案，支持盲听重听再选与手动揭晓"
+            >
+              <RotateCcw size={11.5} />
+              <span>{listeningBlindRetry ? "精听重听: 开" : "精听重听: 关"}</span>
+            </button>
+          )}
+
           {showLeftSwitcher && (
             <div className="flex items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5">
               <button
@@ -1204,6 +1360,9 @@ export function PracticePage({
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="kbd-cap">P</span> 暂停/播
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="kbd-cap">[</span>/<span className="kbd-cap">]</span> 倍速
               </span>
             </>
           )}
