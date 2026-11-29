@@ -162,7 +162,7 @@ export function AiExplainDrawer({
         backgroundColor: "var(--bg-sidebar)",
         borderLeft: "1px solid var(--border-strong)",
       }}
-      className="fixed bottom-0 right-0 top-11 z-40 flex w-[430px] max-w-[90vw] flex-col shadow-2xl"
+      className="animate-slide-left fixed bottom-0 right-0 top-20 z-40 flex w-[430px] max-w-[90vw] flex-col shadow-2xl"
     >
       {/* Header */}
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">

@@ -163,9 +163,18 @@ export function ListeningPlayer({
   };
 
   const effectiveDur = duration > 0 ? duration : durationMs ? durationMs / 1000 : 0;
+  const progressPct =
+    effectiveDur > 0 ? Math.min(100, Math.max(0, (curTime / effectiveDur) * 100)) : 0;
+
+  const seekByClientX = (bar: HTMLDivElement, clientX: number) => {
+    if (examMode || effectiveDur <= 0) return;
+    const rect = bar.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+    handleRangeChange(ratio * effectiveDur);
+  };
 
   return (
-    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
+    <div className="surface-card rounded-xl px-4 py-3">
       <audio
         ref={audioRef}
         preload="auto"
@@ -195,7 +204,7 @@ export function ListeningPlayer({
             backgroundColor: "var(--accent-bg)",
             color: "var(--accent-fg)",
           }}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-opacity hover:opacity-90"
+          className="btn-press flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:opacity-90"
           title={playing ? "暂停 (P)" : "播放 (P)"}
         >
           {playing ? <Pause size={16} /> : <Play size={16} className="ml-0.5" />}
@@ -206,14 +215,14 @@ export function ListeningPlayer({
           <div className="flex items-center gap-1">
             <button
               onClick={() => handleSeekDelta(-3)}
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              className="btn-press flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
               title="后退 3 秒"
             >
               <SkipBack size={13} />
             </button>
             <button
               onClick={handleReplay}
-              className="flex h-7 items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2 text-[11.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              className="btn-press flex h-7 items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2 text-[11.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
               title="从头重播 (R)"
             >
               <RotateCcw size={12} />
@@ -221,7 +230,7 @@ export function ListeningPlayer({
             </button>
             <button
               onClick={() => handleSeekDelta(3)}
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              className="btn-press flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
               title="前进 3 秒"
             >
               <SkipForward size={13} />
@@ -229,22 +238,67 @@ export function ListeningPlayer({
           </div>
         )}
 
-        {/* Scrubber bar */}
-        <div className="flex min-w-[160px] flex-1 items-center gap-2.5">
-          <Volume2
-            size={14}
-            className={playing ? "shrink-0 text-[var(--correct-fg)]" : "shrink-0 text-[var(--text-muted)]"}
-          />
-          <input
-            type="range"
-            min={0}
-            max={effectiveDur || 1}
-            step={0.1}
-            value={Math.min(curTime, effectiveDur || 1)}
-            disabled={examMode}
-            onChange={(e) => handleRangeChange(Number(e.target.value))}
-            className="h-1.5 flex-1 cursor-pointer accent-[var(--text-primary)] disabled:cursor-default"
-          />
+        {/* Custom Interactive Scrubber + Live Mini Equalizer */}
+        <div className="flex min-w-[170px] flex-1 items-center gap-2.5">
+          {playing ? (
+            <span className="flex h-3.5 w-3.5 shrink-0 items-end justify-center gap-[2px]">
+              <span
+                style={{ backgroundColor: "var(--correct-fg)", animationDelay: "0ms" }}
+                className="wave-bar h-3 w-[2.5px] rounded-full"
+              />
+              <span
+                style={{ backgroundColor: "var(--correct-fg)", animationDelay: "180ms" }}
+                className="wave-bar h-3.5 w-[2.5px] rounded-full"
+              />
+              <span
+                style={{ backgroundColor: "var(--correct-fg)", animationDelay: "340ms" }}
+                className="wave-bar h-2.5 w-[2.5px] rounded-full"
+              />
+            </span>
+          ) : (
+            <Volume2 size={14} className="shrink-0 text-[var(--text-muted)]" />
+          )}
+
+          <div
+            role="slider"
+            aria-label="音频进度"
+            aria-valuemin={0}
+            aria-valuemax={Math.round(effectiveDur)}
+            aria-valuenow={Math.round(curTime)}
+            onMouseDown={(e) => {
+              if (examMode) return;
+              const bar = e.currentTarget;
+              seekByClientX(bar, e.clientX);
+              const onMove = (ev: MouseEvent) => seekByClientX(bar, ev.clientX);
+              const onUp = () => {
+                window.removeEventListener("mousemove", onMove);
+                window.removeEventListener("mouseup", onUp);
+              };
+              window.addEventListener("mousemove", onMove);
+              window.addEventListener("mouseup", onUp);
+            }}
+            className={`group relative flex h-5 flex-1 items-center ${examMode ? "cursor-default" : "cursor-pointer"}`}
+          >
+            <div className="h-[4px] w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+              <div
+                style={{
+                  width: `${progressPct}%`,
+                  backgroundColor: playing ? "var(--correct-fg)" : "var(--accent-bg)",
+                }}
+                className="h-full rounded-full transition-[width] duration-100"
+              />
+            </div>
+            {!examMode && (
+              <span
+                style={{
+                  left: `${progressPct}%`,
+                  backgroundColor: "var(--accent-bg)",
+                }}
+                className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-0 shadow-sm ring-2 ring-[var(--bg-surface)] transition-opacity group-hover:opacity-100"
+              />
+            )}
+          </div>
+
           <span className="font-mono-num shrink-0 text-[11.5px] text-[var(--text-secondary)]">
             {fmtSec(curTime)} / {fmtSec(effectiveDur)}
           </span>

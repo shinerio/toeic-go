@@ -370,10 +370,9 @@ export function WordSelectionPopover({
           top,
           width: cardWidth,
           maxHeight: "min(520px, calc(100vh - 40px))",
-          backgroundColor: "var(--bg-elevated)",
           borderColor: "var(--border-strong)",
         }}
-        className="fixed z-50 flex flex-col overflow-hidden rounded-xl border shadow-2xl"
+        className="glass-panel animate-scale-in fixed z-50 flex flex-col overflow-hidden rounded-xl border"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5">
@@ -537,10 +536,9 @@ export function WordSelectionPopover({
         left: pop.x,
         top: pop.y,
         transform: "translate(-50%, -100%)",
-        backgroundColor: "var(--bg-elevated)",
         borderColor: "var(--border-strong)",
       }}
-      className="fixed z-50 flex max-w-xl items-center gap-2.5 rounded-xl border px-3.5 py-2 shadow-2xl"
+      className="glass-panel fixed z-50 flex max-w-xl items-center gap-2.5 rounded-xl border px-3.5 py-2"
     >
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">

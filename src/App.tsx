@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { CommandPalette } from "./components/CommandPalette";
 import { ResourceSetupScreen } from "./components/ResourceSetupScreen";
 import { Sidebar } from "./components/Sidebar";
+import { TitleBar } from "./components/TitleBar";
+import { ToastContainer, toast } from "./components/ui";
 import { WordSelectionPopover } from "./components/WordSelectionPopover";
 import { api } from "./lib/api";
 import type {
@@ -54,11 +57,10 @@ export default function App() {
   const [activeMockId, setActiveMockId] = useState<string | null>(null);
   const [activeQuestionCtx, setActiveQuestionCtx] = useState<{ id: string; stem: string } | null>(null);
   const [pendingMockReport, setPendingMockReport] = useState<MockReportDto | null>(null);
-  const [toastErr, setToastErr] = useState<string | null>(null);
+  const [cmdOpen, setCmdOpen] = useState(false);
 
   const showError = (err: unknown) => {
-    setToastErr(String(err));
-    window.setTimeout(() => setToastErr(null), 4000);
+    toast.error(String(err));
   };
 
   const refreshData = useCallback(async () => {
@@ -119,6 +121,18 @@ export default function App() {
       unlisten = fn;
     });
     return () => unlisten?.();
+  }, []);
+
+  // Global Ctrl+K Command Palette shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   const handleChangeTheme = async (next: ThemeMode) => {
@@ -220,191 +234,302 @@ export default function App() {
   // First-run onboarding when standalone exe launches without resources/
   if (resourceStatus && !resourceStatus.ready) {
     return (
-      <ResourceSetupScreen
-        status={resourceStatus}
-        onImported={refreshData}
-      />
+      <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+        <TitleBar contextLabel="首次素材导入" showCommandTrigger={false} />
+        <div className="min-h-0 flex-1">
+          <ResourceSetupScreen status={resourceStatus} onImported={refreshData} />
+        </div>
+        <ToastContainer />
+      </div>
     );
   }
 
   // Zen focus mode: Mock Exam Runner
   if (activeMockId) {
     return (
-      <div className="h-full w-full">
-        <WordSelectionPopover
-          autoPronounce={wordSelectAutoPronounce}
-          onAdded={() => void refreshData()}
-        />
-        <MockRunnerPage
-          sessionId={activeMockId}
-          pageImgFilter={pageImgFilter}
-          onChangePageImgFilter={handleChangeFilter}
-          onPausedExit={() => {
-            setActiveMockId(null);
-            setActiveTab("mock");
-            void refreshData();
-          }}
-          onSubmitted={(rep) => {
-            setActiveMockId(null);
-            setPendingMockReport(rep);
-            setActiveTab("mock");
-            void refreshData();
-          }}
-        />
+      <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+        <TitleBar contextLabel="全真限时考场" showCommandTrigger={false} />
+        <div className="min-h-0 flex-1">
+          <WordSelectionPopover
+            autoPronounce={wordSelectAutoPronounce}
+            onAdded={() => void refreshData()}
+          />
+          <MockRunnerPage
+            sessionId={activeMockId}
+            pageImgFilter={pageImgFilter}
+            onChangePageImgFilter={handleChangeFilter}
+            onPausedExit={() => {
+              setActiveMockId(null);
+              setActiveTab("mock");
+              void refreshData();
+            }}
+            onSubmitted={(rep) => {
+              setActiveMockId(null);
+              setPendingMockReport(rep);
+              setActiveTab("mock");
+              void refreshData();
+            }}
+          />
+        </div>
+        <ToastContainer />
       </div>
     );
   }
 
   const showListening = Boolean(resourceStatus?.has_listening) && studyScope !== "reading_only";
 
+  const TAB_LABELS: Record<NavTab, string> = {
+    home: showListening ? "听读备考工作台" : "阅读备考工作台",
+    wrong_book: "错题库",
+    vocab_book: "单词库",
+    notes: "我的笔记",
+    mock: "全真模考",
+    stats: "统计看板",
+    guides: "速查手册",
+    settings: "设置中心",
+  };
+
   // Zen focus mode: Practice / Wrong-Book Review
   if (activeSessionId) {
     return (
-      <div className="h-full w-full">
-        <WordSelectionPopover
-          questionId={activeQuestionCtx?.id ?? null}
-          fallbackContext={activeQuestionCtx?.stem ?? ""}
-          autoPronounce={wordSelectAutoPronounce}
-          onAdded={() => void refreshData()}
+      <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+        <TitleBar
+          contextLabel="专注刷题模式"
+          onOpenCommandPalette={() => setCmdOpen(true)}
         />
-        <PracticePage
-          sessionId={activeSessionId}
-          pageImgFilter={pageImgFilter}
-          onChangePageImgFilter={handleChangeFilter}
-          audioAutoPlay={audioAutoPlay}
-          audioRate={audioRate}
-          onChangeAudioAutoPlay={handleChangeAudioAutoPlay}
-          onChangeAudioRate={handleChangeAudioRate}
-          onActiveQuestionChange={setActiveQuestionCtx}
-          onExit={() => {
+        <div className="min-h-0 flex-1">
+          <WordSelectionPopover
+            questionId={activeQuestionCtx?.id ?? null}
+            fallbackContext={activeQuestionCtx?.stem ?? ""}
+            autoPronounce={wordSelectAutoPronounce}
+            onAdded={() => void refreshData()}
+          />
+          <PracticePage
+            sessionId={activeSessionId}
+            pageImgFilter={pageImgFilter}
+            onChangePageImgFilter={handleChangeFilter}
+            audioAutoPlay={audioAutoPlay}
+            audioRate={audioRate}
+            onChangeAudioAutoPlay={handleChangeAudioAutoPlay}
+            onChangeAudioRate={handleChangeAudioRate}
+            onActiveQuestionChange={setActiveQuestionCtx}
+            onExit={() => {
+              setActiveSessionId(null);
+              void refreshData();
+            }}
+            onQuickMore={async () => {
+              await handleStartDrill(5, null, 5);
+            }}
+            onGoWrongBook={() => {
+              setActiveSessionId(null);
+              setActiveTab("wrong_book");
+              void refreshData();
+            }}
+          />
+        </div>
+        <CommandPalette
+          open={cmdOpen}
+          onClose={() => setCmdOpen(false)}
+          overview={overview}
+          tests={tests}
+          theme={theme}
+          showListening={showListening}
+          flashcardAutoPronounce={flashcardAutoPronounce}
+          wordSelectAutoPronounce={wordSelectAutoPronounce}
+          onSelectTab={(tab) => {
             setActiveSessionId(null);
-            void refreshData();
+            setActiveTab(tab);
           }}
-          onQuickMore={async () => {
-            await handleStartDrill(5, null, 5);
+          onOpenSession={(sid) => setActiveSessionId(sid)}
+          onStartSet={handleStartSet}
+          onStartDrill={handleStartDrill}
+          onStartWrongReview={() => handleStartWrongRetry(null, null, false)}
+          onToggleTheme={() => void handleChangeTheme(theme === "dark" ? "light" : "dark")}
+          onToggleFlashcardAutoPronounce={() => {
+            const next = !flashcardAutoPronounce;
+            handleChangeFlashcardAutoPronounce(next);
+            toast.info(next ? "已开启闪卡自动播音" : "已关闭闪卡自动播音");
           }}
-          onGoWrongBook={() => {
-            setActiveSessionId(null);
-            setActiveTab("wrong_book");
-            void refreshData();
+          onToggleWordSelectAutoPronounce={() => {
+            const next = !wordSelectAutoPronounce;
+            handleChangeWordSelectAutoPronounce(next);
+            toast.info(next ? "已开启划词自动播音" : "已关闭划词自动播音");
           }}
+          onQuickGistBackup={async () => {
+            try {
+              toast.info("正在备份学习记录到 GitHub Gist…");
+              const res = await api.backupToGist(true);
+              toast.success(`Gist 备份完成：${res.summary}`);
+            } catch (e) {
+              toast.error(String(e));
+            }
+          }}
+          onTestReminderPopup={async () => {
+            try {
+              await api.testReminderPopup();
+              toast.success("已在右下角弹出提醒预览");
+            } catch (e) {
+              toast.error(String(e));
+            }
+          }}
+          onQuitApp={() => void api.quitApp()}
         />
+        <ToastContainer />
       </div>
     );
   }
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      <WordSelectionPopover
-        autoPronounce={wordSelectAutoPronounce}
-        onAdded={() => void refreshData()}
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <TitleBar
+        contextLabel={TAB_LABELS[activeTab]}
+        onOpenCommandPalette={() => setCmdOpen(true)}
       />
-      <Sidebar
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        collapsed={collapsed}
-        onToggleCollapse={() => setCollapsed((c) => !c)}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <WordSelectionPopover
+          autoPronounce={wordSelectAutoPronounce}
+          onAdded={() => void refreshData()}
+        />
+        <Sidebar
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          collapsed={collapsed}
+          onToggleCollapse={() => setCollapsed((c) => !c)}
+          theme={theme}
+          onToggleTheme={() => void handleChangeTheme(theme === "dark" ? "light" : "dark")}
+          wrongCount={overview?.wrong_unmastered ?? 0}
+          vocabCount={overview?.vocab_unmastered ?? 0}
+          todayDone={overview?.today_done ?? 0}
+          dailyGoal={overview?.daily_goal ?? 20}
+          showListening={showListening}
+        />
+
+        <main className="relative min-w-0 flex-1 overflow-hidden">
+          {activeTab === "home" && (
+            <HomePage
+              overview={overview}
+              tests={tests}
+              categories={categories}
+              showListening={showListening}
+              onStartSet={handleStartSet}
+              onStartDrill={handleStartDrill}
+              onOpenSession={(sid) => setActiveSessionId(sid)}
+              onStartWrongReview={() => handleStartWrongRetry(null, null, false)}
+            />
+          )}
+
+          {activeTab === "wrong_book" && (
+            <WrongBookPage
+              categories={categories}
+              showListening={showListening}
+              onStartRetry={handleStartWrongRetry}
+              onMutated={() => void refreshData()}
+            />
+          )}
+
+          {activeTab === "vocab_book" && (
+            <VocabBookPage
+              flashcardAutoPronounce={flashcardAutoPronounce}
+              onChangeFlashcardAutoPronounce={handleChangeFlashcardAutoPronounce}
+              onMutated={() => void refreshData()}
+            />
+          )}
+
+          {activeTab === "notes" && <NotesPage />}
+
+          {activeTab === "mock" && (
+            <MockExamPage
+              showListening={showListening}
+              initialReport={pendingMockReport}
+              onClearInitialReport={() => setPendingMockReport(null)}
+              onOpenMockRunner={(sid) => setActiveMockId(sid)}
+              onOpenReviewSession={(sid) => setActiveSessionId(sid)}
+            />
+          )}
+
+          {activeTab === "stats" && (
+            <StatsPage
+              onDrillWeakCategory={(part, cat) => handleStartDrill(part, cat, 10)}
+              onOpenMockReport={async (sid) => {
+                const rep = await api.getMockReport(sid);
+                setPendingMockReport(rep);
+                setActiveTab("mock");
+              }}
+            />
+          )}
+
+          {activeTab === "guides" && <GuidesPage />}
+
+          {activeTab === "settings" && (
+            <SettingsPage
+              overview={overview}
+              theme={theme}
+              pageImgFilter={pageImgFilter}
+              dailyGoal={overview?.daily_goal ?? 20}
+              studyScope={studyScope}
+              audioAutoPlay={audioAutoPlay}
+              audioRate={audioRate}
+              flashcardAutoPronounce={flashcardAutoPronounce}
+              wordSelectAutoPronounce={wordSelectAutoPronounce}
+              onChangeTheme={handleChangeTheme}
+              onChangePageImgFilter={handleChangeFilter}
+              onChangeDailyGoal={handleChangeDailyGoal}
+              onChangeStudyScope={handleChangeStudyScope}
+              onChangeAudioAutoPlay={handleChangeAudioAutoPlay}
+              onChangeAudioRate={handleChangeAudioRate}
+              onChangeFlashcardAutoPronounce={handleChangeFlashcardAutoPronounce}
+              onChangeWordSelectAutoPronounce={handleChangeWordSelectAutoPronounce}
+              onResourcesImported={refreshData}
+            />
+          )}
+        </main>
+      </div>
+
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        overview={overview}
+        tests={tests}
         theme={theme}
-        onToggleTheme={() => void handleChangeTheme(theme === "dark" ? "light" : "dark")}
-        wrongCount={overview?.wrong_unmastered ?? 0}
-        vocabCount={overview?.vocab_unmastered ?? 0}
-        todayDone={overview?.today_done ?? 0}
-        dailyGoal={overview?.daily_goal ?? 20}
         showListening={showListening}
+        flashcardAutoPronounce={flashcardAutoPronounce}
+        wordSelectAutoPronounce={wordSelectAutoPronounce}
+        onSelectTab={setActiveTab}
+        onOpenSession={(sid) => setActiveSessionId(sid)}
+        onStartSet={handleStartSet}
+        onStartDrill={handleStartDrill}
+        onStartWrongReview={() => handleStartWrongRetry(null, null, false)}
+        onToggleTheme={() => void handleChangeTheme(theme === "dark" ? "light" : "dark")}
+        onToggleFlashcardAutoPronounce={() => {
+          const next = !flashcardAutoPronounce;
+          handleChangeFlashcardAutoPronounce(next);
+          toast.info(next ? "已开启闪卡自动播音" : "已关闭闪卡自动播音");
+        }}
+        onToggleWordSelectAutoPronounce={() => {
+          const next = !wordSelectAutoPronounce;
+          handleChangeWordSelectAutoPronounce(next);
+          toast.info(next ? "已开启划词自动播音" : "已关闭划词自动播音");
+        }}
+        onQuickGistBackup={async () => {
+          try {
+            toast.info("正在备份学习记录到 GitHub Gist…");
+            const res = await api.backupToGist(true);
+            toast.success(`Gist 备份完成：${res.summary}`);
+          } catch (e) {
+            toast.error(String(e));
+          }
+        }}
+        onTestReminderPopup={async () => {
+          try {
+            await api.testReminderPopup();
+            toast.success("已在右下角弹出提醒预览");
+          } catch (e) {
+            toast.error(String(e));
+          }
+        }}
+        onQuitApp={() => void api.quitApp()}
       />
-
-      <main className="relative min-w-0 flex-1 overflow-hidden">
-        {toastErr && (
-          <div
-            style={{
-              backgroundColor: "var(--wrong-bg)",
-              borderColor: "var(--wrong-border)",
-              color: "var(--wrong-fg)",
-            }}
-            className="absolute right-6 top-4 z-50 max-w-md rounded-xl border px-4 py-2.5 text-[13px] shadow-lg backdrop-blur"
-          >
-            {toastErr}
-          </div>
-        )}
-
-        {activeTab === "home" && (
-          <HomePage
-            overview={overview}
-            tests={tests}
-            categories={categories}
-            showListening={showListening}
-            onStartSet={handleStartSet}
-            onStartDrill={handleStartDrill}
-            onOpenSession={(sid) => setActiveSessionId(sid)}
-            onStartWrongReview={() => handleStartWrongRetry(null, null, false)}
-          />
-        )}
-
-        {activeTab === "wrong_book" && (
-          <WrongBookPage
-            categories={categories}
-            showListening={showListening}
-            onStartRetry={handleStartWrongRetry}
-            onMutated={() => void refreshData()}
-          />
-        )}
-
-        {activeTab === "vocab_book" && (
-          <VocabBookPage
-            flashcardAutoPronounce={flashcardAutoPronounce}
-            onChangeFlashcardAutoPronounce={handleChangeFlashcardAutoPronounce}
-            onMutated={() => void refreshData()}
-          />
-        )}
-
-        {activeTab === "notes" && <NotesPage />}
-
-        {activeTab === "mock" && (
-          <MockExamPage
-            showListening={showListening}
-            initialReport={pendingMockReport}
-            onClearInitialReport={() => setPendingMockReport(null)}
-            onOpenMockRunner={(sid) => setActiveMockId(sid)}
-            onOpenReviewSession={(sid) => setActiveSessionId(sid)}
-          />
-        )}
-
-        {activeTab === "stats" && (
-          <StatsPage
-            onDrillWeakCategory={(part, cat) => handleStartDrill(part, cat, 10)}
-            onOpenMockReport={async (sid) => {
-              const rep = await api.getMockReport(sid);
-              setPendingMockReport(rep);
-              setActiveTab("mock");
-            }}
-          />
-        )}
-
-        {activeTab === "guides" && <GuidesPage />}
-
-        {activeTab === "settings" && (
-          <SettingsPage
-            overview={overview}
-            theme={theme}
-            pageImgFilter={pageImgFilter}
-            dailyGoal={overview?.daily_goal ?? 20}
-            studyScope={studyScope}
-            audioAutoPlay={audioAutoPlay}
-            audioRate={audioRate}
-            flashcardAutoPronounce={flashcardAutoPronounce}
-            wordSelectAutoPronounce={wordSelectAutoPronounce}
-            onChangeTheme={handleChangeTheme}
-            onChangePageImgFilter={handleChangeFilter}
-            onChangeDailyGoal={handleChangeDailyGoal}
-            onChangeStudyScope={handleChangeStudyScope}
-            onChangeAudioAutoPlay={handleChangeAudioAutoPlay}
-            onChangeAudioRate={handleChangeAudioRate}
-            onChangeFlashcardAutoPronounce={handleChangeFlashcardAutoPronounce}
-            onChangeWordSelectAutoPronounce={handleChangeWordSelectAutoPronounce}
-            onResourcesImported={refreshData}
-          />
-        )}
-      </main>
+      <ToastContainer />
     </div>
   );
 }

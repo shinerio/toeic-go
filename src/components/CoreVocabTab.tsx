@@ -229,8 +229,9 @@ export function CoreVocabTab({
         ) : (
           <div className="mx-auto max-w-xl space-y-4 py-4">
             <div
+              key={cur.word}
               onClick={() => setFlipped((v) => !v)}
-              className="cursor-pointer rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-9 text-center transition-colors hover:border-[var(--border-strong)]"
+              className="surface-card surface-card-hover animate-fade-up cursor-pointer rounded-2xl p-9 text-center"
             >
               <div className="flex items-center justify-center gap-1.5 text-[11.5px]">
                 {cur.lists.map((l) => (
@@ -259,7 +260,7 @@ export function CoreVocabTab({
               </div>
 
               {flipped ? (
-                <div className="mt-6 space-y-2 border-t border-[var(--border-subtle)] pt-5">
+                <div className="animate-fade-up mt-6 space-y-2 border-t border-[var(--border-subtle)] pt-5">
                   <div className="text-[17px] font-medium text-[var(--text-primary)]">
                     {cur.meaning || "（暂无中文释义）"}
                   </div>

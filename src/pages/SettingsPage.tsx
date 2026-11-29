@@ -1,6 +1,30 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { Bell, Check, CloudUpload, Download, FolderArchive, FolderOpen, GitBranch, Headphones, Loader2, Plus, Save, Sparkles, Trash2, Upload, Volume2 } from "lucide-react";
+import {
+  Bell,
+  Check,
+  CloudUpload,
+  Download,
+  FolderArchive,
+  FolderOpen,
+  GitBranch,
+  Headphones,
+  Loader2,
+  Plus,
+  Save,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Upload,
+  Volume2,
+} from "lucide-react";
+import {
+  ConfirmModal,
+  CustomCheckbox,
+  SegmentedControl,
+  ToggleSwitch,
+  toast,
+} from "../components/ui";
 import { api } from "../lib/api";
 import type {
   AppOverview,
@@ -11,6 +35,8 @@ import type {
   StudyScope,
   ThemeMode,
 } from "../lib/types";
+
+type SettingsSection = "general" | "reminders" | "audio" | "ai" | "sync";
 
 const PART_META: { part: number; desc: string; listening: boolean }[] = [
   { part: 1, desc: "照片描述", listening: true },
@@ -85,14 +111,13 @@ export function SettingsPage({
   onChangeWordSelectAutoPronounce,
   onResourcesImported,
 }: SettingsPageProps) {
+  const [section, setSection] = useState<SettingsSection>("reminders");
   const [goalInput, setGoalInput] = useState(String(dailyGoal));
-  const [savedMsg, setSavedMsg] = useState(false);
 
   // Close-to-tray, autostart & mute-after-goal
   const [closeToTray, setCloseToTray] = useState(true);
   const [autostartEnabled, setAutostartEnabled] = useState(false);
   const [autostartBusy, setAutostartBusy] = useState(false);
-  const [autostartErr, setAutostartErr] = useState<string | null>(null);
   const [muteAfterGoal, setMuteAfterGoal] = useState(true);
 
   // AI settings
@@ -110,7 +135,6 @@ export function SettingsPage({
   const [qCountInput, setQCountInput] = useState("5");
   const [selectedParts, setSelectedParts] = useState<number[]>([5]);
   const [preferWrong, setPreferWrong] = useState(true);
-  const [reminderMsg, setReminderMsg] = useState<string | null>(null);
 
   // Resource pack import/overwrite
   const [resStatus, setResStatus] = useState<ResourceStatusDto | null>(null);
@@ -127,6 +151,7 @@ export function SettingsPage({
   const [gistBusy, setGistBusy] = useState<"test" | "backup" | "restore" | null>(null);
   const [gistMsg, setGistMsg] = useState<string | null>(null);
   const [gistErr, setGistErr] = useState<string | null>(null);
+  const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
 
   const loadExtra = useCallback(async () => {
     const [settings, rules, rstat, autoOn, gstat] = await Promise.all([
@@ -161,7 +186,6 @@ export function SettingsPage({
     void loadExtra();
   }, [loadExtra]);
 
-  // Refresh Gist status live when background auto-backup completes
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     void listen<GistBackupResultDto>("backup:completed", (ev) => {
@@ -170,6 +194,7 @@ export function SettingsPage({
       setGistLastAt(ev.payload.backed_up_at);
       setGistErr(null);
       setGistMsg(`后台自动备份完成（${ev.payload.summary}）`);
+      toast.success("后台 Gist 自动备份已完成");
     }).then((fn) => {
       unlisten = fn;
     });
@@ -180,40 +205,39 @@ export function SettingsPage({
     const parsed = Math.max(5, Math.min(200, Number(goalInput) || 20));
     setGoalInput(String(parsed));
     await onChangeDailyGoal(parsed);
-    setSavedMsg(true);
-    window.setTimeout(() => setSavedMsg(false), 1800);
+    toast.success(`每日刷题目标已更新为 ${parsed} 题`);
   };
 
-  const handleToggleCloseToTray = async () => {
-    const next = !closeToTray;
+  const handleToggleCloseToTray = async (next: boolean) => {
     setCloseToTray(next);
     await api.setSetting("close_to_tray", next ? "1" : "0");
+    toast.info(next ? "已开启关闭窗口最小化到托盘" : "关闭窗口将直接退出程序");
   };
 
-  const handleToggleAutostart = async () => {
+  const handleToggleAutostart = async (next: boolean) => {
     if (autostartBusy) return;
     setAutostartBusy(true);
-    setAutostartErr(null);
     try {
-      const next = await api.setAutostartEnabled(!autostartEnabled);
-      setAutostartEnabled(next);
+      const actual = await api.setAutostartEnabled(next);
+      setAutostartEnabled(actual);
+      toast.success(actual ? "已开启 Windows 开机自启" : "已关闭开机自启");
     } catch (e) {
-      setAutostartErr(String(e));
+      toast.error(String(e));
     } finally {
       setAutostartBusy(false);
     }
   };
 
-  const handleToggleMuteAfterGoal = async () => {
-    const next = !muteAfterGoal;
+  const handleToggleMuteAfterGoal = async (next: boolean) => {
     setMuteAfterGoal(next);
     await api.setSetting("mute_after_goal", next ? "1" : "0");
+    toast.info(next ? "今日达标后将自动免打扰" : "达标后仍按定时规则提醒");
   };
 
   const handleTogglePart = (part: number) => {
     setSelectedParts((prev) => {
       if (prev.includes(part)) {
-        if (prev.length <= 1) return prev; // keep at least 1 selected
+        if (prev.length <= 1) return prev;
         return prev.filter((p) => p !== part);
       }
       return [...prev, part].sort((a, b) => a - b);
@@ -227,27 +251,31 @@ export function SettingsPage({
       api.setSetting("ai_model", aiModel.trim()),
     ]);
     setAiStatus("AI 配置已保存至 data/user.db");
+    toast.success("AI 接口配置已保存");
   };
 
   const handleTestAi = async () => {
     setAiTesting(true);
     setAiStatus(null);
     try {
-      await handleSaveAi();
+      await Promise.all([
+        api.setSetting("ai_base_url", aiBaseUrl.trim()),
+        api.setSetting("ai_api_key", aiApiKey.trim()),
+        api.setSetting("ai_model", aiModel.trim()),
+      ]);
       const msg = await api.testAiConnection();
       setAiStatus(msg);
+      toast.success(msg);
     } catch (e) {
       setAiStatus(String(e));
+      toast.error(String(e));
     } finally {
       setAiTesting(false);
     }
   };
 
-  const handleSaveGistConfig = async (overrideAuto?: boolean) => {
-    const parsedMin = Math.max(
-      5,
-      Math.min(1440, Math.round(Number(gistIntervalInput) || 30))
-    );
+  const handleSaveGistConfig = async (overrideAuto?: boolean, silent = false) => {
+    const parsedMin = Math.max(5, Math.min(1440, Math.round(Number(gistIntervalInput) || 30)));
     setGistIntervalInput(String(parsedMin));
     const nextAuto = overrideAuto ?? gistAutoBackup;
     await Promise.all([
@@ -257,13 +285,16 @@ export function SettingsPage({
       api.setSetting("gist_auto_interval_min", String(parsedMin)),
     ]);
     setGistErr(null);
-    setGistMsg("Gist 备份配置已保存至本地 data/user.db");
+    if (!silent) {
+      setGistMsg("Gist 备份配置已保存至本地 data/user.db");
+      toast.success("Gist 备份配置已保存");
+    }
   };
 
-  const handleToggleGistAuto = async () => {
-    const next = !gistAutoBackup;
+  const handleToggleGistAuto = async (next: boolean) => {
     setGistAutoBackup(next);
-    await handleSaveGistConfig(next);
+    await handleSaveGistConfig(next, true);
+    toast.info(next ? "已开启定时增量自动备份" : "已关闭定时自动备份");
   };
 
   const handleTestGist = async () => {
@@ -271,11 +302,13 @@ export function SettingsPage({
     setGistMsg(null);
     setGistErr(null);
     try {
-      await handleSaveGistConfig();
+      await handleSaveGistConfig(undefined, true);
       const msg = await api.testGistConnection();
       setGistMsg(msg);
+      toast.success(msg);
     } catch (e) {
       setGistErr(String(e));
+      toast.error(String(e));
     } finally {
       setGistBusy(null);
     }
@@ -286,42 +319,42 @@ export function SettingsPage({
     setGistMsg(null);
     setGistErr(null);
     try {
-      await handleSaveGistConfig();
+      await handleSaveGistConfig(undefined, true);
       const res = await api.backupToGist(true);
       setGistId(res.gist_id);
       setGistHtmlUrl(res.html_url);
       setGistLastAt(res.backed_up_at);
       setGistMsg(`备份成功：${res.summary}`);
+      toast.success(`备份成功：${res.summary}`);
     } catch (e) {
       setGistErr(String(e));
+      toast.error(String(e));
     } finally {
       setGistBusy(null);
     }
   };
 
-  const handleRestoreGist = async () => {
-    const confirmed = window.confirm(
-      "将从 GitHub Gist 恢复学习记录并覆盖当前本地进度（恢复前会自动在 data/ 下保留 .bak 安全备份，且保留本地 AI Key 与 Gist Token）。确定继续吗？"
-    );
-    if (!confirmed) return;
+  const handleConfirmRestoreGist = async () => {
+    setRestoreConfirmOpen(false);
     setGistBusy("restore");
     setGistMsg(null);
     setGistErr(null);
     try {
-      await handleSaveGistConfig();
+      await handleSaveGistConfig(undefined, true);
       const res = await api.restoreFromGist();
       setGistId(res.gist_id);
       await Promise.all([loadExtra(), onResourcesImported()]);
       setGistMsg(`恢复成功（快照时间 ${res.exported_at}）：${res.summary}`);
+      toast.success("学习记录已从 GitHub Gist 恢复");
     } catch (e) {
       setGistErr(String(e));
+      toast.error(String(e));
     } finally {
       setGistBusy(null);
     }
   };
 
   const handleAddReminder = async () => {
-    setReminderMsg(null);
     const parsedMin = Math.max(1, Math.min(720, Math.round(Number(intervalMinInput) || 1)));
     const parsedCount = Math.max(1, Math.min(30, Math.round(Number(qCountInput) || 5)));
     setIntervalMinInput(String(parsedMin));
@@ -340,21 +373,18 @@ export function SettingsPage({
         preferWrong
       );
       await loadExtra();
-      setReminderMsg("已添加提醒规则");
-      window.setTimeout(() => setReminderMsg(null), 2500);
+      toast.success("已添加定时提醒规则");
     } catch (e) {
-      setReminderMsg(`添加失败：${String(e)}`);
+      toast.error(`添加失败：${String(e)}`);
     }
   };
 
   const handleTestPopup = async () => {
-    setReminderMsg(null);
     try {
       await api.testReminderPopup();
-      setReminderMsg("已在屏幕右下角弹出提醒卡片");
-      window.setTimeout(() => setReminderMsg(null), 2500);
+      toast.success("已在屏幕右下角弹出提醒卡片");
     } catch (e) {
-      setReminderMsg(`弹窗失败：${String(e)}`);
+      toast.error(`弹窗失败：${String(e)}`);
     }
   };
 
@@ -363,790 +393,812 @@ export function SettingsPage({
     setResImporting(true);
     try {
       const chosen = await api.pickResourcesZip();
-      if (!chosen) {
-        return;
-      }
+      if (!chosen) return;
       setResMsg("正在校验并覆盖素材包，请稍候…");
       const next = await api.importResourcesZip(chosen);
       setResStatus(next);
       await onResourcesImported();
-      setResMsg(
-        `导入覆盖成功（${next.has_listening ? "听力+阅读完整包" : "仅阅读轻量包"}）：${next.question_count} 题 · ${next.guide_count} 篇手册 · ${next.image_count} 张配图${next.audio_count > 0 ? ` · ${next.audio_count} 段音频` : ""}（个人数据未受影响）`
-      );
+      const okMsg = `导入成功（${next.has_listening ? "听力+阅读完整包" : "仅阅读轻量包"}）：${next.question_count} 题 · ${next.guide_count} 篇手册 · ${next.image_count} 张配图${next.audio_count > 0 ? ` · ${next.audio_count} 段音频` : ""}`;
+      setResMsg(okMsg);
+      toast.success("离线素材包导入覆盖完成");
     } catch (e) {
       setResMsg(`导入失败：${String(e)}`);
+      toast.error(String(e));
     } finally {
       setResImporting(false);
     }
   };
 
+  const navSections: { id: SettingsSection; label: string; desc: string; icon: typeof Bell }[] = [
+    { id: "reminders", label: "定时促学", desc: "自启 · 托盘 · 混合出题", icon: Bell },
+    { id: "audio", label: "听力与朗读", desc: "闪卡播音 · 倍速 · 科目", icon: Volume2 },
+    { id: "ai", label: "AI 私教接口", desc: "OpenAI 兼容流式讲解", icon: Sparkles },
+    { id: "sync", label: "云备份与素材", desc: "Git Gist · 素材包导入", icon: GitBranch },
+    { id: "general", label: "常规与外观", desc: "目标 · 主题 · 页图滤镜", icon: SlidersHorizontal },
+  ];
+
   return (
-    <div className="h-full overflow-y-auto px-8 py-7">
-      <div className="mx-auto max-w-3xl space-y-5 pb-10">
-        <div>
-          <h1 className="text-[20px] font-semibold tracking-tight">设置、定时提醒与 AI 配置</h1>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            所有配置均保存在 exe 同级 data/user.db 中，免安装便携可随时备份
+    <div className="flex h-full overflow-hidden">
+      {/* Left Settings Category Rail */}
+      <aside className="w-56 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-6">
+        <div className="px-2 pb-4">
+          <h1 className="text-[18px] font-semibold tracking-tight">设置中心</h1>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
+            配置保存在本地 data/user.db
           </p>
         </div>
-
-        {/* 1. Reminder Engine (F4) */}
-        <div className="space-y-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[14.5px] font-semibold">
-              <Bell size={15} />
-              <span>定时促学提醒（右下角置顶微任务小窗）</span>
-            </div>
-            <div className="flex items-center gap-2">
-              {reminderMsg && (
-                <span className="text-[12px] text-[var(--correct-fg)]">{reminderMsg}</span>
-              )}
+        <nav className="space-y-1">
+          {navSections.map((item) => {
+            const Icon = item.icon;
+            const active = section === item.id;
+            return (
               <button
-                onClick={() => void handleTestPopup()}
-                className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1 text-[12px] font-medium hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)]"
+                key={item.id}
+                type="button"
+                onClick={() => setSection(item.id)}
+                style={{
+                  backgroundColor: active ? "var(--bg-elevated)" : "transparent",
+                  borderColor: active ? "var(--border-strong)" : "transparent",
+                  color: active ? "var(--text-primary)" : "var(--text-secondary)",
+                }}
+                className="btn-press flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
               >
-                立即测试弹窗效果
+                <Icon size={15} strokeWidth={1.7} className="mt-0.5 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium leading-tight">{item.label}</div>
+                  <div className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+                    {item.desc}
+                  </div>
+                </div>
               </button>
-            </div>
-          </div>
+            );
+          })}
+        </nav>
+      </aside>
 
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]">
-            <div>
-              <div className="font-medium">开机自动启动</div>
-              <div className="text-[11.5px] text-[var(--text-muted)]">
-                随 Windows 登录自动启动；若开启「最小化到系统托盘」，开机后将静默驻留托盘并按规则定时提醒
+      {/* Right Focused Panel */}
+      <div className="flex-1 overflow-y-auto px-8 py-7">
+        <div key={section} className="animate-fade-up mx-auto max-w-2xl space-y-5 pb-10">
+          {/* 1. Reminders & Startup */}
+          {section === "reminders" && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[17px] font-semibold tracking-tight">
+                    定时促学提醒与开机自启
+                  </h2>
+                  <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
+                    最小化至系统托盘后，按规则在屏幕右下角弹出微任务卡片
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleTestPopup()}
+                  className="btn-press rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] font-medium hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)]"
+                >
+                  立即测试弹窗效果
+                </button>
               </div>
-              {autostartErr && (
-                <div className="mt-1 text-[11.5px] text-[var(--wrong-fg)]">{autostartErr}</div>
-              )}
-            </div>
-            <button
-              disabled={autostartBusy}
-              onClick={() => void handleToggleAutostart()}
-              style={{
-                backgroundColor: autostartEnabled ? "var(--accent-bg)" : "var(--bg-subtle)",
-                color: autostartEnabled ? "var(--accent-fg)" : "var(--text-secondary)",
-              }}
-              className="shrink-0 rounded-lg px-3 py-1 text-[12px] font-semibold disabled:opacity-60"
-            >
-              {autostartBusy ? "切换中…" : autostartEnabled ? "已开启" : "已关闭"}
-            </button>
-          </div>
 
-          <div className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]">
-            <div>
-              <div className="font-medium">关闭主窗口时最小化到系统托盘</div>
-              <div className="text-[11.5px] text-[var(--text-muted)]">
-                定时提醒仅在程序最小化到系统托盘时触发；主窗口打开（含刷题/模考中）与达成今日目标后自动免打扰
-              </div>
-            </div>
-            <button
-              onClick={() => void handleToggleCloseToTray()}
-              style={{
-                backgroundColor: closeToTray ? "var(--accent-bg)" : "var(--bg-subtle)",
-                color: closeToTray ? "var(--accent-fg)" : "var(--text-secondary)",
-              }}
-              className="shrink-0 rounded-lg px-3 py-1 text-[12px] font-semibold"
-            >
-              {closeToTray ? "已开启" : "已关闭"}
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]">
-            <div>
-              <div className="flex flex-wrap items-center gap-2 font-medium">
-                <span>今日达标后自动免打扰</span>
-                {muteAfterGoal &&
-                  overview &&
-                  overview.today_done >= overview.daily_goal && (
-                    <span className="font-mono-num rounded bg-[var(--guess-bg)] px-1.5 py-0.5 text-[11px] font-normal text-[var(--guess-fg)]">
-                      今日已达标 ({overview.today_done}/{overview.daily_goal}) · 当前静默中
-                    </span>
-                  )}
-              </div>
-              <div className="text-[11.5px] text-[var(--text-muted)]">
-                开启后今日刷题达到每日目标即不再弹窗；关闭后达标仍按定时规则继续提醒，促进多学
-              </div>
-            </div>
-            <button
-              onClick={() => void handleToggleMuteAfterGoal()}
-              style={{
-                backgroundColor: muteAfterGoal ? "var(--accent-bg)" : "var(--bg-subtle)",
-                color: muteAfterGoal ? "var(--accent-fg)" : "var(--text-secondary)",
-              }}
-              className="shrink-0 rounded-lg px-3 py-1 text-[12px] font-semibold"
-            >
-              {muteAfterGoal ? "已开启" : "已关闭"}
-            </button>
-          </div>
-
-          {/* Add rule box */}
-          <div className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-[12.5px]">
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={ruleType}
-                onChange={(e) => setRuleType(e.target.value as "interval" | "daily")}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 outline-none"
-              >
-                <option value="interval">每隔 X 分钟</option>
-                <option value="daily">每天定点</option>
-              </select>
-
-              {ruleType === "interval" ? (
-                <div className="flex items-center gap-1">
-                  <input
-                    type="number"
-                    min={1}
-                    max={720}
-                    value={intervalMinInput}
-                    onChange={(e) => setIntervalMinInput(e.target.value)}
-                    className="font-mono-num w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-center outline-none"
+              {/* System behavior switches */}
+              <div className="surface-card divide-y divide-[var(--border-subtle)] rounded-xl">
+                <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                  <div>
+                    <div className="text-[13.5px] font-medium">开机自动启动</div>
+                    <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                      随 Windows 登录启动；配合「最小化到托盘」开机后静默驻留后台
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={autostartEnabled}
+                    disabled={autostartBusy}
+                    onChange={(v) => void handleToggleAutostart(v)}
+                    label="开机自动启动"
                   />
-                  <span className="text-[var(--text-secondary)]">分钟</span>
                 </div>
-              ) : (
-                <input
-                  type="time"
-                  value={timeHhmm}
-                  onChange={(e) => setTimeHhmm(e.target.value)}
-                  className="font-mono-num rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 outline-none"
-                />
-              )}
 
-              <div className="flex items-center gap-1">
-                <input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={qCountInput}
-                  onChange={(e) => setQCountInput(e.target.value)}
-                  className="font-mono-num w-14 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-center outline-none"
-                />
-                <span className="text-[var(--text-secondary)]">题</span>
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-1.5 text-[var(--text-secondary)]">
-                <input
-                  type="checkbox"
-                  checked={preferWrong}
-                  onChange={(e) => setPreferWrong(e.target.checked)}
-                />
-                <span>优先错题</span>
-              </label>
-
-              <button
-                onClick={() => void handleAddReminder()}
-                style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
-                className="ml-auto flex items-center gap-1 rounded-lg px-3 py-1.5 font-semibold"
-              >
-                <Plus size={13} />
-                <span>添加规则</span>
-              </button>
-            </div>
-
-            {/* Multi-select Part chips */}
-            <div className="space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--text-muted)]">
-                <span>
-                  选择出题范围（可多选，均衡混合出题 · 已选 {selectedParts.filter((p) => resStatus?.has_listening || p >= 5).length} 项）
-                </span>
-                <div className="flex items-center gap-1.5">
-                  {resStatus?.has_listening && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedParts([1, 2, 3, 4])}
-                      className="rounded px-1.5 py-0.5 text-[11px] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                    >
-                      全选听力
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setSelectedParts([5, 6, 7])}
-                    className="rounded px-1.5 py-0.5 text-[11px] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                  >
-                    全选阅读
-                  </button>
-                  {resStatus?.has_listening && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedParts([1, 2, 3, 4, 5, 6, 7])}
-                      className="rounded px-1.5 py-0.5 text-[11px] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                    >
-                      听读全混
-                    </button>
-                  )}
+                <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                  <div>
+                    <div className="text-[13.5px] font-medium">关闭主窗口时最小化到系统托盘</div>
+                    <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                      主窗口打开（含刷题/模考中）自动静默，仅在托盘或最小化态触发提醒
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={closeToTray}
+                    onChange={(v) => void handleToggleCloseToTray(v)}
+                    label="关闭主窗口时最小化到系统托盘"
+                  />
                 </div>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {PART_META.filter((m) => !m.listening || resStatus?.has_listening).map((m) => {
-                  const active = selectedParts.includes(m.part);
-                  return (
-                    <button
-                      key={m.part}
-                      type="button"
-                      onClick={() => handleTogglePart(m.part)}
-                      style={{
-                        backgroundColor: active ? "var(--accent-bg)" : "var(--bg-surface)",
-                        color: active ? "var(--accent-fg)" : "var(--text-secondary)",
-                        borderColor: active ? "var(--accent-bg)" : "var(--border-subtle)",
-                      }}
-                      className="flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors hover:border-[var(--border-strong)]"
-                    >
-                      {active && <Check size={11} strokeWidth={2.5} />}
-                      <span>
-                        Part {m.part} · {m.desc}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
 
-          {/* Rule list */}
-          {reminders.length === 0 ? (
-            <div className="text-center text-[12.5px] text-[var(--text-muted)]">
-              尚未添加定时提醒规则（仅最小化到系统托盘时生效；主窗口打开或达今日目标后自动静默）
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {reminders.map((r) => {
-                const partDisplay = formatRuleParts(r);
-                return (
-                  <div
-                    key={r.id}
-                    className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono-num font-semibold">
-                        {r.type === "interval"
-                          ? `每 ${r.interval_minutes} 分钟`
-                          : `每天 ${r.time_hhmm}`}
-                      </span>
-                      <span
-                        title={partDisplay.title}
-                        className="text-[var(--text-secondary)]"
-                      >
-                        · 做 {r.question_count} 题 {partDisplay.text}
-                      </span>
-                      {r.prefer_wrong && (
-                        <span className="rounded bg-[var(--guess-bg)] px-1.5 py-0.5 text-[11px] text-[var(--guess-fg)]">
-                          优先错题
+                <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2 text-[13.5px] font-medium">
+                      <span>今日达标后自动免打扰</span>
+                      {muteAfterGoal && overview && overview.today_done >= overview.daily_goal && (
+                        <span className="font-mono-num rounded bg-[var(--guess-bg)] px-1.5 py-0.5 text-[11px] font-normal text-[var(--guess-fg)]">
+                          已达标 ({overview.today_done}/{overview.daily_goal}) · 静默中
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() =>
-                          void api.toggleReminder(r.id, !r.enabled).then(loadExtra)
-                        }
-                        style={{
-                          backgroundColor: r.enabled ? "var(--correct-bg)" : "var(--bg-subtle)",
-                          color: r.enabled ? "var(--correct-fg)" : "var(--text-muted)",
-                        }}
-                        className="rounded-md px-2.5 py-1 text-[11.5px] font-medium"
-                      >
-                        {r.enabled ? "已启用" : "已停用"}
-                      </button>
-                      <button
-                        onClick={() => void api.deleteReminder(r.id).then(loadExtra)}
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--wrong-fg)]"
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                    <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                      达成每日刷题目标后当日不再弹窗；关闭后达标仍按规则继续提醒
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* 2. AI Explain Config (F5) */}
-        <div className="space-y-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-          <div className="flex items-center gap-2 text-[14.5px] font-semibold">
-            <Sparkles size={15} />
-            <span>AI 逐题讲解接口配置（OpenAI 兼容，Rust 侧流式直连无 CORS）</span>
-          </div>
-          <div className="grid grid-cols-1 gap-3 text-[13px]">
-            <div>
-              <label className="text-[12px] text-[var(--text-muted)]">
-                API Base URL（例如 https://api.openai.com/v1 或 DeepSeek / OpenRouter / 本地 Ollama）
-              </label>
-              <input
-                value={aiBaseUrl}
-                onChange={(e) => setAiBaseUrl(e.target.value)}
-                placeholder="https://api.deepseek.com/v1"
-                className="font-mono-num mt-1 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--border-strong)]"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[12px] text-[var(--text-muted)]">API Key</label>
-                <input
-                  type="password"
-                  value={aiApiKey}
-                  onChange={(e) => setAiApiKey(e.target.value)}
-                  placeholder="sk-..."
-                  className="font-mono-num mt-1 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--border-strong)]"
-                />
-              </div>
-              <div>
-                <label className="text-[12px] text-[var(--text-muted)]">模型名称</label>
-                <input
-                  value={aiModel}
-                  onChange={(e) => setAiModel(e.target.value)}
-                  placeholder="deepseek-chat / gpt-4o-mini"
-                  className="font-mono-num mt-1 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--border-strong)]"
-                />
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="text-[12px] text-[var(--text-secondary)]">
-              {aiStatus ?? "未配置 AI 不影响任何离线刷题、错题与模考功能"}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                disabled={aiTesting}
-                onClick={() => void handleTestAi()}
-                className="rounded-lg border border-[var(--border-strong)] px-3.5 py-1.5 text-[12.5px] font-medium hover:bg-[var(--bg-elevated)] disabled:opacity-50"
-              >
-                {aiTesting ? "测试中…" : "测试连接"}
-              </button>
-              <button
-                onClick={() => void handleSaveAi()}
-                style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
-                className="flex items-center gap-1 rounded-lg px-3.5 py-1.5 text-[12.5px] font-semibold"
-              >
-                <Save size={13} />
-                <span>保存配置</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* 3. Git / GitHub Gist Cloud Auto-Backup */}
-        <div className="space-y-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[14.5px] font-semibold">
-              <GitBranch size={15} />
-              <span>Git 学习记录自动备份（GitHub Gist 私密仓库）</span>
-            </div>
-            {gistLastAt && (
-              <span className="font-mono-num text-[11.5px] text-[var(--text-muted)]">
-                上次备份：{gistLastAt.replace("T", " ")}
-              </span>
-            )}
-          </div>
-          <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
-            通过 GitHub Gist（底层为独立 Git 仓库，自动保留历史版本记录）备份刷题进度、错题本、生词库、核心词进度、笔记、AI 讲解与提醒规则；默认创建 <span className="font-medium text-[var(--text-primary)]">私密 Gist</span>，本地 AI Key 与 GitHub Token 绝不上传。
-          </p>
-
-          <div className="grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
-            <div>
-              <label className="text-[12px] text-[var(--text-muted)]">
-                GitHub Personal Access Token（勾选 gist 权限）
-              </label>
-              <input
-                type="password"
-                value={gistToken}
-                onChange={(e) => setGistToken(e.target.value)}
-                placeholder="ghp_... 或 github_pat_..."
-                className="font-mono-num mt-1 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--border-strong)]"
-              />
-            </div>
-            <div>
-              <label className="text-[12px] text-[var(--text-muted)]">
-                Gist ID（留空则首次备份自动创建 / 恢复时自动查找）
-              </label>
-              <input
-                value={gistId}
-                onChange={(e) => setGistId(e.target.value)}
-                placeholder="自动生成，或填入已有备份 Gist ID"
-                className="font-mono-num mt-1 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--border-strong)]"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]">
-            <div>
-              <div className="font-medium">定时增量自动备份</div>
-              <div className="text-[11.5px] text-[var(--text-muted)]">
-                仅在检测到学习记录发生变动时推送新的 Git 版本，无变动自动跳过
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
-                <span>每</span>
-                <input
-                  type="number"
-                  min={5}
-                  max={1440}
-                  value={gistIntervalInput}
-                  onChange={(e) => setGistIntervalInput(e.target.value)}
-                  className="font-mono-num w-14 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-1 text-center text-[12px] outline-none"
-                />
-                <span>分钟</span>
-              </div>
-              <button
-                onClick={() => void handleToggleGistAuto()}
-                style={{
-                  backgroundColor: gistAutoBackup ? "var(--accent-bg)" : "var(--bg-subtle)",
-                  color: gistAutoBackup ? "var(--accent-fg)" : "var(--text-secondary)",
-                }}
-                className="shrink-0 rounded-lg px-3 py-1 text-[12px] font-semibold"
-              >
-                {gistAutoBackup ? "已开启" : "已关闭"}
-              </button>
-            </div>
-          </div>
-
-          {gistHtmlUrl && (
-            <div className="font-mono-num truncate text-[11.5px] text-[var(--text-muted)]">
-              Gist 地址：{gistHtmlUrl}
-            </div>
-          )}
-
-          {gistErr && (
-            <div className="rounded-lg border border-[var(--wrong-border)] bg-[var(--wrong-bg)] px-3 py-2 text-[12px] text-[var(--wrong-fg)]">
-              {gistErr}
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="text-[12px] text-[var(--correct-fg)]">
-              {gistMsg ?? (
-                <span className="text-[var(--text-muted)]">
-                  未配置 Gist 不影响任何离线功能，恢复前自动保存本地 .bak 副本
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                disabled={gistBusy !== null}
-                onClick={() => void handleTestGist()}
-                className="rounded-lg border border-[var(--border-strong)] px-3 py-1.5 text-[12px] font-medium hover:bg-[var(--bg-elevated)] disabled:opacity-50"
-              >
-                {gistBusy === "test" ? "校验中…" : "测试连接"}
-              </button>
-              <button
-                disabled={gistBusy !== null}
-                onClick={() => void handleSaveGistConfig()}
-                className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] font-medium hover:border-[var(--border-strong)] disabled:opacity-50"
-              >
-                <Save size={12} />
-                <span>保存配置</span>
-              </button>
-              <button
-                disabled={gistBusy !== null}
-                onClick={() => void handleRestoreGist()}
-                className="flex items-center gap-1 rounded-lg border border-[var(--border-strong)] px-3 py-1.5 text-[12px] font-medium hover:bg-[var(--bg-elevated)] disabled:opacity-50"
-              >
-                {gistBusy === "restore" ? (
-                  <Loader2 size={12} className="animate-spin" />
-                ) : (
-                  <Download size={12} />
-                )}
-                <span>{gistBusy === "restore" ? "恢复中…" : "从 Gist 恢复"}</span>
-              </button>
-              <button
-                disabled={gistBusy !== null}
-                onClick={() => void handleBackupNow()}
-                style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
-                className="flex items-center gap-1 rounded-lg px-3.5 py-1.5 text-[12px] font-semibold disabled:opacity-50"
-              >
-                {gistBusy === "backup" ? (
-                  <Loader2 size={12} className="animate-spin" />
-                ) : (
-                  <CloudUpload size={12} />
-                )}
-                <span>{gistBusy === "backup" ? "备份中…" : "立即备份"}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* 4. General: Daily goal / Theme / Page Image Filter */}
-        <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div>
-            <div className="text-[14px] font-medium">每日刷题目标</div>
-            <div className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-              开启「今日达标后自动免打扰」时，达标后当日定时提醒自动静默
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="number"
-              min={5}
-              max={200}
-              value={goalInput}
-              onChange={(e) => setGoalInput(e.target.value)}
-              className="font-mono-num w-20 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-center text-[13.5px] outline-none"
-            />
-            <button
-              onClick={() => void handleSaveGoal()}
-              style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
-              className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold"
-            >
-              <Save size={13} />
-              <span>{savedMsg ? "已保存" : "保存"}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div>
-            <div className="text-[14px] font-medium">界面主题</div>
-            <div className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-              温润暗炭（默认） / 温润纸墨浅色
-            </div>
-          </div>
-          <div className="flex gap-1.5 rounded-lg bg-[var(--bg-subtle)] p-1">
-            {(
-              [
-                { id: "dark", label: "温润暗炭" },
-                { id: "light", label: "纸墨浅色" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                onClick={() => onChangeTheme(opt.id)}
-                style={{
-                  backgroundColor: theme === opt.id ? "var(--accent-bg)" : "transparent",
-                  color: theme === opt.id ? "var(--accent-fg)" : "var(--text-secondary)",
-                }}
-                className="rounded-md px-3 py-1 text-[12.5px] font-medium"
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div>
-            <div className="text-[14px] font-medium">Part 6/7 原书页图默认滤镜</div>
-            <div className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-              深色模式下推荐「暗色护眼」无缝融合白底页图
-            </div>
-          </div>
-          <div className="flex gap-1 rounded-lg bg-[var(--bg-subtle)] p-1">
-            {(
-              [
-                { id: "dark_invert", label: "暗色护眼" },
-                { id: "soft_dim", label: "柔光原图" },
-                { id: "original", label: "原色" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                onClick={() => onChangePageImgFilter(opt.id)}
-                style={{
-                  backgroundColor: pageImgFilter === opt.id ? "var(--accent-bg)" : "transparent",
-                  color: pageImgFilter === opt.id ? "var(--accent-fg)" : "var(--text-secondary)",
-                }}
-                className="rounded-md px-2.5 py-1 text-[12px] font-medium"
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Vocabulary & Word Selection Auto-Pronounce Preferences */}
-        <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="flex items-center gap-2 text-[14px] font-medium">
-            <Volume2 size={15} />
-            <span>单词朗读与自动播音</span>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]">
-            <div>
-              <div className="font-medium">单词闪卡复习自动播音</div>
-              <div className="text-[11.5px] text-[var(--text-muted)]">
-                进入陌生词闪卡或核心词闪卡复习、切换到下一词时自动朗读英文发音（默认开启）
-              </div>
-            </div>
-            <button
-              onClick={() => onChangeFlashcardAutoPronounce(!flashcardAutoPronounce)}
-              style={{
-                backgroundColor: flashcardAutoPronounce ? "var(--accent-bg)" : "var(--bg-subtle)",
-                color: flashcardAutoPronounce ? "var(--accent-fg)" : "var(--text-secondary)",
-              }}
-              className="shrink-0 rounded-lg px-3 py-1 text-[12px] font-semibold"
-            >
-              {flashcardAutoPronounce ? "已开启" : "已关闭"}
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]">
-            <div>
-              <div className="font-medium">划词选卡自动播音</div>
-              <div className="text-[11.5px] text-[var(--text-muted)]">
-                在题干、解析、手册或笔记中鼠标划词弹出释义卡片时自动朗读英文发音（默认开启）
-              </div>
-            </div>
-            <button
-              onClick={() => onChangeWordSelectAutoPronounce(!wordSelectAutoPronounce)}
-              style={{
-                backgroundColor: wordSelectAutoPronounce ? "var(--accent-bg)" : "var(--bg-subtle)",
-                color: wordSelectAutoPronounce ? "var(--accent-fg)" : "var(--text-secondary)",
-              }}
-              className="shrink-0 rounded-lg px-3 py-1 text-[12px] font-semibold"
-            >
-              {wordSelectAutoPronounce ? "已开启" : "已关闭"}
-            </button>
-          </div>
-        </div>
-
-        {/* Listening display & playback preferences (only when full listening pack is installed) */}
-        {resStatus?.has_listening && (
-          <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-            <div className="flex items-center gap-2 text-[14px] font-medium">
-              <Headphones size={15} />
-              <span>听力练习与界面模式偏好</span>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]">
-              <div>
-                <div className="font-medium">工作台与模考科目范围</div>
-                <div className="text-[11.5px] text-[var(--text-muted)]">
-                  可随时切为「仅阅读专注模式」隐藏听力入口，不影响本地已安装的完整素材包
+                  <ToggleSwitch
+                    checked={muteAfterGoal}
+                    onChange={(v) => void handleToggleMuteAfterGoal(v)}
+                    label="今日达标后自动免打扰"
+                  />
                 </div>
               </div>
-              <div className="flex gap-1 rounded-lg bg-[var(--bg-subtle)] p-0.5">
-                {(
-                  [
-                    { id: "all", label: "听力+阅读" },
-                    { id: "reading_only", label: "仅阅读" },
-                  ] as const
-                ).map((opt) => (
+
+              {/* Add rule card */}
+              <div className="surface-card space-y-3.5 rounded-xl p-4">
+                <div className="flex flex-wrap items-center gap-2.5 text-[12.5px]">
+                  <SegmentedControl
+                    value={ruleType}
+                    onChange={setRuleType}
+                    options={[
+                      { value: "interval", label: "每隔 X 分钟" },
+                      { value: "daily", label: "每天定点" },
+                    ]}
+                  />
+
+                  {ruleType === "interval" ? (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={1}
+                        max={720}
+                        value={intervalMinInput}
+                        onChange={(e) => setIntervalMinInput(e.target.value)}
+                        className="font-mono-num w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-center outline-none focus:border-[var(--border-strong)]"
+                      />
+                      <span className="text-[var(--text-secondary)]">分钟</span>
+                    </div>
+                  ) : (
+                    <input
+                      type="time"
+                      value={timeHhmm}
+                      onChange={(e) => setTimeHhmm(e.target.value)}
+                      className="font-mono-num rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 outline-none focus:border-[var(--border-strong)]"
+                    />
+                  )}
+
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={qCountInput}
+                      onChange={(e) => setQCountInput(e.target.value)}
+                      className="font-mono-num w-14 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-center outline-none focus:border-[var(--border-strong)]"
+                    />
+                    <span className="text-[var(--text-secondary)]">题</span>
+                  </div>
+
+                  <CustomCheckbox
+                    checked={preferWrong}
+                    onChange={setPreferWrong}
+                    label="优先错题"
+                  />
+
                   <button
-                    key={opt.id}
-                    onClick={() => void onChangeStudyScope(opt.id)}
-                    style={{
-                      backgroundColor:
-                        studyScope === opt.id ? "var(--accent-bg)" : "transparent",
-                      color: studyScope === opt.id ? "var(--accent-fg)" : "var(--text-secondary)",
-                    }}
-                    className="rounded-md px-2.5 py-1 text-[12px] font-medium"
+                    type="button"
+                    onClick={() => void handleAddReminder()}
+                    style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                    className="btn-press ml-auto flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12px] font-semibold"
                   >
-                    {opt.label}
+                    <Plus size={13} />
+                    <span>添加规则</span>
                   </button>
-                ))}
-              </div>
-            </div>
+                </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]">
-              <div>
-                <div className="font-medium">切换听力题自动播音 &amp; 默认语速</div>
-                <div className="text-[11.5px] text-[var(--text-muted)]">
-                  听力默认隐藏原文；刷题中按 T 或点击「显示原文并再朗诵一遍」立即展开原文并重播
+                {/* Multi-select Part chips */}
+                <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--text-muted)]">
+                    <span>
+                      出题范围（可多选均衡混合 · 已选{" "}
+                      {selectedParts.filter((p) => resStatus?.has_listening || p >= 5).length} 项）
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {resStatus?.has_listening && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedParts([1, 2, 3, 4])}
+                          className="rounded px-1.5 py-0.5 text-[11px] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                        >
+                          全选听力
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedParts([5, 6, 7])}
+                        className="rounded px-1.5 py-0.5 text-[11px] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                      >
+                        全选阅读
+                      </button>
+                      {resStatus?.has_listening && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedParts([1, 2, 3, 4, 5, 6, 7])}
+                          className="rounded px-1.5 py-0.5 text-[11px] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                        >
+                          听读全混
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PART_META.filter((m) => !m.listening || resStatus?.has_listening).map((m) => {
+                      const active = selectedParts.includes(m.part);
+                      return (
+                        <button
+                          key={m.part}
+                          type="button"
+                          onClick={() => handleTogglePart(m.part)}
+                          style={{
+                            backgroundColor: active ? "var(--accent-bg)" : "var(--bg-canvas)",
+                            color: active ? "var(--accent-fg)" : "var(--text-secondary)",
+                            borderColor: active ? "var(--accent-bg)" : "var(--border-subtle)",
+                          }}
+                          className="btn-press flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[12px] font-medium hover:border-[var(--border-strong)]"
+                        >
+                          {active && <Check size={11} strokeWidth={2.5} />}
+                          <span>
+                            Part {m.part} · {m.desc}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => onChangeAudioAutoPlay(!audioAutoPlay)}
-                  style={{
-                    backgroundColor: audioAutoPlay ? "var(--accent-bg)" : "var(--bg-subtle)",
-                    color: audioAutoPlay ? "var(--accent-fg)" : "var(--text-secondary)",
-                  }}
-                  className="rounded-md px-2.5 py-1 text-[12px] font-medium"
-                >
-                  {audioAutoPlay ? "自动播放" : "手动播放"}
-                </button>
-                <div className="flex gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5">
-                  {[0.8, 1.0, 1.2, 1.5].map((r) => (
-                    <button
-                      key={r}
-                      onClick={() => onChangeAudioRate(r)}
-                      style={{
-                        backgroundColor: audioRate === r ? "var(--accent-bg)" : "transparent",
-                        color: audioRate === r ? "var(--accent-fg)" : "var(--text-secondary)",
-                      }}
-                      className="font-mono-num rounded-md px-2 py-1 text-[11.5px] font-medium"
-                    >
-                      {r}x
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
 
-        {/* Resource Pack Management */}
-        <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[13.5px] font-medium">
-              <FolderArchive size={15} />
-              <span>离线素材包管理（支持听力+阅读包 / 仅阅读包热切换）</span>
-              {resStatus && (
-                <span
-                  style={{
-                    backgroundColor: resStatus.has_listening
-                      ? "var(--correct-bg)"
-                      : "var(--bg-subtle)",
-                    color: resStatus.has_listening
-                      ? "var(--correct-fg)"
-                      : "var(--text-secondary)",
-                  }}
-                  className="rounded-md px-2 py-0.5 text-[11px] font-medium"
-                >
-                  {resStatus.has_listening ? "完整版 · 听力+阅读" : "轻量版 · 仅阅读"}
-                </span>
-              )}
-            </div>
-            <button
-              disabled={resImporting}
-              onClick={() => void handleImportResources()}
-              style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
-              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
-              {resImporting ? (
-                <Loader2 size={13} className="animate-spin" />
+              {/* Active rule list */}
+              {reminders.length === 0 ? (
+                <div className="surface-card rounded-xl py-8 text-center text-[12.5px] text-[var(--text-muted)]">
+                  尚未添加定时提醒规则，可在上方组合任意 Part 创建
+                </div>
               ) : (
-                <Upload size={13} />
+                <div className="surface-card divide-y divide-[var(--border-subtle)] rounded-xl">
+                  {reminders.map((r) => {
+                    const partDisplay = formatRuleParts(r);
+                    return (
+                      <div
+                        key={r.id}
+                        className="flex items-center justify-between gap-3 px-4 py-3 text-[13px]"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono-num font-semibold">
+                            {r.type === "interval"
+                              ? `每 ${r.interval_minutes} 分钟`
+                              : `每天 ${r.time_hhmm}`}
+                          </span>
+                          <span title={partDisplay.title} className="text-[var(--text-secondary)]">
+                            · 做 {r.question_count} 题 {partDisplay.text}
+                          </span>
+                          {r.prefer_wrong && (
+                            <span className="rounded bg-[var(--guess-bg)] px-1.5 py-0.5 text-[11px] text-[var(--guess-fg)]">
+                              优先错题
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <ToggleSwitch
+                            checked={r.enabled}
+                            onChange={(next) =>
+                              void api.toggleReminder(r.id, next).then(loadExtra)
+                            }
+                            label="启用该规则"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void api.deleteReminder(r.id).then(loadExtra)}
+                            title="删除规则"
+                            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--wrong-fg)]"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
-              <span>{resImporting ? "导入中…" : "导入 resources-*.zip"}</span>
-            </button>
-          </div>
-          <div className="text-[12px] text-[var(--text-secondary)]">
-            {resStatus
-              ? `当前素材：共 ${resStatus.question_count} 题（听力 ${resStatus.listening_count} 题 · 阅读 ${resStatus.reading_count} 题）· ${resStatus.audio_count} 段音频 · ${resStatus.image_count} 张配图 · ${resStatus.guide_count} 篇速查手册。可随时导入 resources-full.zip 或 resources-reading.zip 覆盖，绝不触碰个人数据（data/user.db）。`
-              : "导入或切换离线题库、音频、词典、页图与速查手册压缩包。"}
-          </div>
-          {resMsg && (
-            <div className="rounded-lg bg-[var(--bg-canvas)] px-3 py-2 text-[12px] text-[var(--text-primary)]">
-              {resMsg}
-            </div>
+            </>
           )}
-        </div>
 
-        {/* Portable paths */}
-        <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="flex items-center gap-2 text-[13.5px] font-medium">
-            <FolderOpen size={15} />
-            <span>绿色便携存储路径</span>
-          </div>
-          <div className="space-y-2 text-[12.5px]">
-            <div>
-              <div className="text-[var(--text-muted)]">程序根目录</div>
-              <div className="selectable-text font-mono-num mt-0.5 rounded-lg bg-[var(--bg-canvas)] px-3 py-1.5 text-[var(--text-secondary)]">
-                {overview?.portable_root ?? "-"}
+          {/* 2. Audio & Pronounce */}
+          {section === "audio" && (
+            <>
+              <div>
+                <h2 className="text-[17px] font-semibold tracking-tight">听力与单词自动播音</h2>
+                <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
+                  管理闪卡复习、划词弹窗发音以及听力真题播放偏好
+                </p>
               </div>
-            </div>
-            <div>
-              <div className="text-[var(--text-muted)]">用户数据目录（备份/迁移只需拷贝此文件夹）</div>
-              <div className="selectable-text font-mono-num mt-0.5 rounded-lg bg-[var(--bg-canvas)] px-3 py-1.5 text-[var(--correct-fg)]">
-                {overview?.data_dir ?? "-"}
+
+              <div className="surface-card divide-y divide-[var(--border-subtle)] rounded-xl">
+                <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                  <div>
+                    <div className="text-[13.5px] font-medium">单词闪卡复习自动播音</div>
+                    <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                      陌生词闪卡与核心词闪卡切到新词时自动朗读美音发音（默认开启）
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={flashcardAutoPronounce}
+                    onChange={(v) => {
+                      onChangeFlashcardAutoPronounce(v);
+                      toast.info(v ? "已开启闪卡自动播音" : "已关闭闪卡自动播音");
+                    }}
+                    label="单词闪卡复习自动播音"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                  <div>
+                    <div className="text-[13.5px] font-medium">划词选卡自动播音</div>
+                    <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                      在题干、解析、手册或笔记中鼠标划词弹出释义卡片时自动朗读发音（默认开启）
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={wordSelectAutoPronounce}
+                    onChange={(v) => {
+                      onChangeWordSelectAutoPronounce(v);
+                      toast.info(v ? "已开启划词自动播音" : "已关闭划词自动播音");
+                    }}
+                    label="划词选卡自动播音"
+                  />
+                </div>
               </div>
-            </div>
-          </div>
+
+              {resStatus?.has_listening && (
+                <div className="surface-card divide-y divide-[var(--border-subtle)] rounded-xl">
+                  <div className="flex items-center gap-2 px-4 py-3 text-[13px] font-medium text-[var(--text-secondary)]">
+                    <Headphones size={14} />
+                    <span>听力真题练习偏好</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                    <div>
+                      <div className="text-[13.5px] font-medium">工作台与模考科目范围</div>
+                      <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                        可随时切为「仅阅读」隐藏听力入口，不影响已安装的完整素材包
+                      </div>
+                    </div>
+                    <SegmentedControl
+                      value={studyScope}
+                      onChange={(s) => void onChangeStudyScope(s)}
+                      options={[
+                        { value: "all", label: "听力+阅读" },
+                        { value: "reading_only", label: "仅阅读" },
+                      ]}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                    <div>
+                      <div className="text-[13.5px] font-medium">切换听力题自动播音</div>
+                      <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                        听力默认隐藏原文；刷题中按 T 或点击「显示原文并再朗诵一遍」重播
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={audioAutoPlay}
+                      onChange={onChangeAudioAutoPlay}
+                      label="切换听力题自动播音"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                    <div>
+                      <div className="text-[13.5px] font-medium">默认播放语速</div>
+                      <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                        练题时可随时在播放器中临时调整倍速
+                      </div>
+                    </div>
+                    <SegmentedControl
+                      size="sm"
+                      value={audioRate}
+                      onChange={onChangeAudioRate}
+                      options={[
+                        { value: 0.8, label: "0.8x" },
+                        { value: 1.0, label: "1.0x" },
+                        { value: 1.2, label: "1.2x" },
+                        { value: 1.5, label: "1.5x" },
+                      ]}
+                    />
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* 3. AI Explain Config */}
+          {section === "ai" && (
+            <>
+              <div>
+                <h2 className="text-[17px] font-semibold tracking-tight">AI 私教接口配置</h2>
+                <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
+                  OpenAI 兼容接口，Rust 侧流式直连无 CORS；同时驱动逐题讲解、划词教学与闪卡精讲
+                </p>
+              </div>
+
+              <div className="surface-card space-y-4 rounded-xl p-5">
+                <div className="grid grid-cols-1 gap-3.5 text-[13px]">
+                  <div>
+                    <label className="text-[12px] text-[var(--text-muted)]">
+                      API Base URL（如 https://api.deepseek.com/v1 / OpenAI / OpenRouter / 本地 Ollama）
+                    </label>
+                    <input
+                      value={aiBaseUrl}
+                      onChange={(e) => setAiBaseUrl(e.target.value)}
+                      placeholder="https://api.deepseek.com/v1"
+                      className="font-mono-num mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--border-strong)]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    <div>
+                      <label className="text-[12px] text-[var(--text-muted)]">API Key</label>
+                      <input
+                        type="password"
+                        value={aiApiKey}
+                        onChange={(e) => setAiApiKey(e.target.value)}
+                        placeholder="sk-..."
+                        className="font-mono-num mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--border-strong)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[12px] text-[var(--text-muted)]">模型名称</label>
+                      <input
+                        value={aiModel}
+                        onChange={(e) => setAiModel(e.target.value)}
+                        placeholder="deepseek-chat / gpt-4o-mini"
+                        className="font-mono-num mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--border-strong)]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3.5">
+                  <div className="text-[12px] text-[var(--text-secondary)]">
+                    {aiStatus ?? "未配置 AI 不影响任何离线刷题、听力、词典与模考功能"}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={aiTesting}
+                      onClick={() => void handleTestAi()}
+                      className="btn-press rounded-lg border border-[var(--border-strong)] px-3.5 py-1.5 text-[12.5px] font-medium hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+                    >
+                      {aiTesting ? "测试中…" : "测试连接"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveAi()}
+                      style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                      className="btn-press flex items-center gap-1 rounded-lg px-3.5 py-1.5 text-[12.5px] font-semibold"
+                    >
+                      <Save size={13} />
+                      <span>保存配置</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* 4. Gist Cloud Auto-Backup & Offline Resource Pack */}
+          {section === "sync" && (
+            <>
+              <div>
+                <h2 className="text-[17px] font-semibold tracking-tight">云端备份与离线素材包</h2>
+                <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
+                  通过 GitHub Gist（私密 Git 仓库）自动增量同步学习记录，或热切换听力/阅读素材包
+                </p>
+              </div>
+
+              {/* Git / Gist Backup Card */}
+              <div className="surface-card space-y-4 rounded-xl p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[14px] font-semibold">
+                    <GitBranch size={15} />
+                    <span>Git 学习记录自动备份（GitHub Gist · toeic-go-backup）</span>
+                  </div>
+                  {gistLastAt && (
+                    <span className="font-mono-num text-[11.5px] text-[var(--text-muted)]">
+                      上次备份：{gistLastAt.replace("T", " ")}
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                  默认创建 <span className="font-medium text-[var(--text-primary)]">私密 Gist</span>{" "}
+                  保留完整 Git 版本历史；AI API Key 与 GitHub Token 仅存本地绝不上传。换机恢复时留空 Gist ID 即可自动查找。
+                </p>
+
+                <div className="grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
+                  <div>
+                    <label className="text-[12px] text-[var(--text-muted)]">
+                      GitHub Personal Access Token（勾选 gist 权限）
+                    </label>
+                    <input
+                      type="password"
+                      value={gistToken}
+                      onChange={(e) => setGistToken(e.target.value)}
+                      placeholder="ghp_... 或 github_pat_..."
+                      className="font-mono-num mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--border-strong)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[12px] text-[var(--text-muted)]">
+                      Gist ID（留空则首次备份自动创建）
+                    </label>
+                    <input
+                      value={gistId}
+                      onChange={(e) => setGistId(e.target.value)}
+                      placeholder="自动生成或填入已有 Gist ID"
+                      className="font-mono-num mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--border-strong)]"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]">
+                  <div>
+                    <div className="font-medium">定时增量自动备份</div>
+                    <div className="text-[11.5px] text-[var(--text-muted)]">
+                      仅检测到数据变动时推送新版本，无变动自动跳过
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
+                      <span>每</span>
+                      <input
+                        type="number"
+                        min={5}
+                        max={1440}
+                        value={gistIntervalInput}
+                        onChange={(e) => setGistIntervalInput(e.target.value)}
+                        className="font-mono-num w-14 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-1 text-center text-[12px] outline-none"
+                      />
+                      <span>分钟</span>
+                    </div>
+                    <ToggleSwitch
+                      checked={gistAutoBackup}
+                      onChange={(v) => void handleToggleGistAuto(v)}
+                      label="定时增量自动备份"
+                    />
+                  </div>
+                </div>
+
+                {gistHtmlUrl && (
+                  <div className="font-mono-num truncate text-[11.5px] text-[var(--text-muted)]">
+                    Gist 地址：{gistHtmlUrl}
+                  </div>
+                )}
+
+                {gistErr && (
+                  <div className="rounded-lg border border-[var(--wrong-border)] bg-[var(--wrong-bg)] px-3 py-2 text-[12px] text-[var(--wrong-fg)]">
+                    {gistErr}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+                  <div className="text-[12px] text-[var(--correct-fg)]">
+                    {gistMsg ?? (
+                      <span className="text-[var(--text-muted)]">
+                        恢复前自动在 data/ 下生成 .bak 安全副本
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={gistBusy !== null}
+                      onClick={() => void handleTestGist()}
+                      className="btn-press rounded-lg border border-[var(--border-strong)] px-3 py-1.5 text-[12px] font-medium hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+                    >
+                      {gistBusy === "test" ? "校验中…" : "测试连接"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={gistBusy !== null}
+                      onClick={() => void handleSaveGistConfig()}
+                      className="btn-press flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] font-medium hover:border-[var(--border-strong)] disabled:opacity-50"
+                    >
+                      <Save size={12} />
+                      <span>保存</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={gistBusy !== null}
+                      onClick={() => setRestoreConfirmOpen(true)}
+                      className="btn-press flex items-center gap-1 rounded-lg border border-[var(--border-strong)] px-3 py-1.5 text-[12px] font-medium hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+                    >
+                      {gistBusy === "restore" ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        <Download size={12} />
+                      )}
+                      <span>{gistBusy === "restore" ? "恢复中…" : "从 Gist 恢复"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={gistBusy !== null}
+                      onClick={() => void handleBackupNow()}
+                      style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                      className="btn-press flex items-center gap-1 rounded-lg px-3.5 py-1.5 text-[12px] font-semibold disabled:opacity-50"
+                    >
+                      {gistBusy === "backup" ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        <CloudUpload size={12} />
+                      )}
+                      <span>{gistBusy === "backup" ? "备份中…" : "立即备份"}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Resource Pack Card */}
+              <div className="surface-card space-y-3 rounded-xl p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[14px] font-semibold">
+                    <FolderArchive size={15} />
+                    <span>离线素材包管理</span>
+                    {resStatus && (
+                      <span
+                        style={{
+                          backgroundColor: resStatus.has_listening
+                            ? "var(--correct-bg)"
+                            : "var(--bg-subtle)",
+                          color: resStatus.has_listening
+                            ? "var(--correct-fg)"
+                            : "var(--text-secondary)",
+                        }}
+                        className="rounded px-2 py-0.5 text-[11px] font-medium"
+                      >
+                        {resStatus.has_listening ? "听力+阅读完整包" : "仅阅读轻量包"}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={resImporting}
+                    onClick={() => void handleImportResources()}
+                    style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                    className="btn-press flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12px] font-semibold disabled:opacity-50"
+                  >
+                    {resImporting ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Upload size={13} />
+                    )}
+                    <span>{resImporting ? "导入覆盖中…" : "选择 zip 导入/切换"}</span>
+                  </button>
+                </div>
+
+                {resStatus && (
+                  <div className="font-mono-num rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[12px] text-[var(--text-secondary)]">
+                    当前已装载：共 {resStatus.question_count} 题
+                    {resStatus.listening_count > 0
+                      ? `（听力 ${resStatus.listening_count} + 阅读 ${resStatus.reading_count}）`
+                      : `（仅阅读 ${resStatus.reading_count}）`}{" "}
+                    · {resStatus.guide_count} 篇手册 · {resStatus.image_count} 张配图
+                    {resStatus.audio_count > 0 ? ` · ${resStatus.audio_count} 段音频` : ""}
+                  </div>
+                )}
+
+                {resMsg && (
+                  <div className="text-[12px] text-[var(--correct-fg)]">{resMsg}</div>
+                )}
+
+                {overview && (
+                  <div className="flex items-start gap-2 pt-1 text-[11.5px] text-[var(--text-muted)]">
+                    <FolderOpen size={13} className="mt-0.5 shrink-0" />
+                    <span className="font-mono-num break-all">
+                      便携根目录：{overview.portable_root} · 个人库：{overview.data_dir}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* 5. General & Appearance */}
+          {section === "general" && (
+            <>
+              <div>
+                <h2 className="text-[17px] font-semibold tracking-tight">常规与外观</h2>
+                <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
+                  每日刷题目标、护眼主题与原书扫描页图滤镜
+                </p>
+              </div>
+
+              <div className="surface-card divide-y divide-[var(--border-subtle)] rounded-xl">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+                  <div>
+                    <div className="text-[13.5px] font-medium">每日刷题目标</div>
+                    <div className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                      用于侧边栏进度条、统计看板及「今日达标自动免打扰」判定
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={5}
+                      max={200}
+                      value={goalInput}
+                      onChange={(e) => setGoalInput(e.target.value)}
+                      className="font-mono-num w-20 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-center text-[13px] outline-none focus:border-[var(--border-strong)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveGoal()}
+                      style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                      className="btn-press flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12px] font-semibold"
+                    >
+                      <Save size={12.5} />
+                      <span>保存</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+                  <div>
+                    <div className="text-[13.5px] font-medium">界面主题</div>
+                    <div className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                      温润暗炭（默认护眼） / 纸墨浅色（强光环境）
+                    </div>
+                  </div>
+                  <SegmentedControl
+                    value={theme}
+                    onChange={onChangeTheme}
+                    options={[
+                      { value: "dark", label: "温润暗炭" },
+                      { value: "light", label: "纸墨浅色" },
+                    ]}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+                  <div>
+                    <div className="text-[13.5px] font-medium">Part 6/7 原书页图默认滤镜</div>
+                    <div className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                      深色模式下推荐「暗色护眼」，无缝融合白底扫描页图
+                    </div>
+                  </div>
+                  <SegmentedControl
+                    value={pageImgFilter}
+                    onChange={onChangePageImgFilter}
+                    options={[
+                      { value: "dark_invert", label: "暗色护眼" },
+                      { value: "soft_dim", label: "柔光原图" },
+                      { value: "original", label: "原色" },
+                    ]}
+                  />
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
+
+      {/* Built-in dark/light ConfirmModal replacing window.confirm */}
+      <ConfirmModal
+        open={restoreConfirmOpen}
+        title="确认从 GitHub Gist 恢复学习记录？"
+        description="将使用云端 Gist 快照覆盖当前本地学习进度、错题本、生词库与笔记。恢复前会自动在 data/ 目录保留一份 .bak 安全备份，且不会覆盖你本地的 AI API Key 与 GitHub Token。"
+        confirmText="确认恢复"
+        cancelText="取消"
+        busy={gistBusy === "restore"}
+        onConfirm={() => void handleConfirmRestoreGist()}
+        onCancel={() => setRestoreConfirmOpen(false)}
+      />
     </div>
   );
 }

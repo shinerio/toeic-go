@@ -71,43 +71,34 @@ export function Sidebar({
       className="flex h-full shrink-0 flex-col justify-between transition-[width] duration-150"
     >
       <div>
-        {/* Brand header */}
-        <div className="flex h-14 items-center justify-between px-3.5">
+        {/* Mode badge + collapse toggle */}
+        <div className="flex h-11 items-center justify-between px-3">
           {!collapsed && (
-            <div className="flex items-center gap-2.5">
-              <div
-                style={{
-                  backgroundColor: "var(--accent-bg)",
-                  color: "var(--accent-fg)",
-                }}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-sm font-bold tracking-tight"
-              >
-                T
-              </div>
-              <div className="leading-tight">
-                <div className="text-[14px] font-semibold tracking-tight">TOEIC Go</div>
-                <div style={{ color: "var(--text-muted)" }} className="text-[11px]">
-                  {showListening ? "Listening + Reading" : "Reading Only"}
-                </div>
-              </div>
-            </div>
+            <span className="truncate rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+              {showListening ? "Listening + Reading" : "Reading Only"}
+            </span>
           )}
           <button
             onClick={onToggleCollapse}
             title={collapsed ? "展开导航" : "收起导航"}
             style={{ color: "var(--text-secondary)" }}
-            className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[var(--bg-elevated)]"
+            className="btn-press flex h-7 w-7 items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
           >
-            {collapsed ? <PanelLeftOpen size={16} strokeWidth={1.6} /> : <PanelLeftClose size={16} strokeWidth={1.6} />}
+            {collapsed ? <PanelLeftOpen size={15} strokeWidth={1.6} /> : <PanelLeftClose size={15} strokeWidth={1.6} />}
           </button>
         </div>
 
         {/* Daily goal mini bar */}
         {!collapsed && (
-          <div className="mx-3 mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5">
+          <div className="surface-card mx-3 mb-3.5 rounded-xl px-3 py-2.5">
             <div className="flex items-center justify-between text-[12px]">
-              <span style={{ color: "var(--text-secondary)" }}>今日刷题</span>
-              <span className="font-mono-num font-medium">
+              <span style={{ color: "var(--text-secondary)" }}>
+                {pct >= 100 ? "今日已达标" : "今日刷题"}
+              </span>
+              <span
+                style={{ color: pct >= 100 ? "var(--correct-fg)" : "var(--text-primary)" }}
+                className="font-mono-num font-medium"
+              >
                 {todayDone}
                 <span style={{ color: "var(--text-muted)" }}> / {dailyGoal}</span>
               </span>
@@ -125,7 +116,7 @@ export function Sidebar({
         )}
 
         {/* Nav list */}
-        <nav className="flex flex-col gap-1 px-2">
+        <nav className="flex flex-col gap-0.5 px-2">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -138,10 +129,16 @@ export function Sidebar({
                   backgroundColor: active ? "var(--bg-elevated)" : "transparent",
                   color: active ? "var(--text-primary)" : "var(--text-secondary)",
                 }}
-                className="group flex h-9 items-center justify-between rounded-lg px-2.5 text-[13.5px] font-medium transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                className="btn-press group relative flex h-9 items-center justify-between rounded-lg px-2.5 text-[13.5px] font-medium hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
               >
+                {active && (
+                  <span
+                    style={{ backgroundColor: "var(--accent-bg)" }}
+                    className="absolute left-0 top-1/2 h-4 w-[2.5px] -translate-y-1/2 rounded-r-full"
+                  />
+                )}
                 <span className="flex items-center gap-2.5 truncate">
-                  <Icon size={16} strokeWidth={1.6} className="shrink-0" />
+                  <Icon size={16} strokeWidth={1.65} className="shrink-0" />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                 </span>
                 {!collapsed && item.badge !== undefined && item.badge > 0 && (

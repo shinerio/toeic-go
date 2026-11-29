@@ -120,10 +120,19 @@ export function HomePage({
 
         {/* Summary Metric Cards */}
         <div className="grid grid-cols-3 gap-3.5">
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="surface-card rounded-xl p-4">
             <div className="flex items-center justify-between text-[12.5px] text-[var(--text-secondary)]">
               <span>今日完成</span>
-              <Flame size={15} strokeWidth={1.6} />
+              <Flame
+                size={15}
+                strokeWidth={1.6}
+                style={{
+                  color:
+                    (overview?.today_done ?? 0) >= (overview?.daily_goal ?? 20)
+                      ? "var(--correct-fg)"
+                      : undefined,
+                }}
+              />
             </div>
             <div className="font-mono-num mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-semibold">{overview?.today_done ?? 0}</span>
@@ -131,9 +140,21 @@ export function HomePage({
                 / {overview?.daily_goal ?? 20} 题
               </span>
             </div>
+            <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+              <div
+                style={{
+                  width: `${Math.min(100, Math.round(((overview?.today_done ?? 0) / Math.max(1, overview?.daily_goal ?? 20)) * 100))}%`,
+                  backgroundColor:
+                    (overview?.today_done ?? 0) >= (overview?.daily_goal ?? 20)
+                      ? "var(--correct-fg)"
+                      : "var(--accent-bg)",
+                }}
+                className="h-full rounded-full transition-all duration-300"
+              />
+            </div>
           </div>
 
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="surface-card rounded-xl p-4">
             <div className="flex items-center justify-between text-[12.5px] text-[var(--text-secondary)]">
               <span>题库进度</span>
               <Target size={15} strokeWidth={1.6} />
@@ -144,9 +165,18 @@ export function HomePage({
                 / {overview?.total_questions ?? 1000} 题
               </span>
             </div>
+            <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+              <div
+                style={{
+                  width: `${Math.min(100, Math.round(((overview?.answered_unique ?? 0) / Math.max(1, overview?.total_questions ?? 1000)) * 100))}%`,
+                  backgroundColor: "var(--accent-bg)",
+                }}
+                className="h-full rounded-full transition-all duration-300"
+              />
+            </div>
           </div>
 
-          <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="surface-card flex items-center justify-between rounded-xl p-4">
             <div>
               <div className="flex items-center gap-1.5 text-[12.5px] text-[var(--text-secondary)]">
                 <BookMarked size={14} strokeWidth={1.6} />
@@ -173,7 +203,7 @@ export function HomePage({
               <button
                 disabled={busy}
                 onClick={() => runAction(onStartWrongReview)}
-                className="flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:border-[var(--text-secondary)]"
+                className="btn-press flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12.5px] font-medium hover:border-[var(--text-secondary)]"
               >
                 <span>立刻复盘</span>
                 <ArrowRight size={13} />
@@ -256,7 +286,7 @@ export function HomePage({
                 return (
                   <div
                     key={t.test_no}
-                    className="group rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--border-strong)]"
+                    className="surface-card surface-card-hover group rounded-xl p-4"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
@@ -288,7 +318,7 @@ export function HomePage({
                           width: `${pct}%`,
                           backgroundColor: pct === 100 ? "var(--correct-fg)" : "var(--accent-bg)",
                         }}
-                        className="h-full rounded-full transition-all"
+                        className="h-full rounded-full transition-all duration-300"
                       />
                     </div>
 
@@ -297,27 +327,46 @@ export function HomePage({
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5">
                         <div className="flex flex-wrap items-center gap-1">
                           {[
-                            { p: 1, label: `P1 ${t.part1_done}/6` },
-                            { p: 2, label: `P2 ${t.part2_done}/25` },
-                            { p: 3, label: `P3 ${t.part3_done}/39` },
-                            { p: 4, label: `P4 ${t.part4_done}/30` },
-                          ].map((btn) => (
-                            <button
-                              key={btn.p}
-                              disabled={busy}
-                              onClick={() => runAction(() => onStartSet(t.test_no, btn.p, true))}
-                              className="font-mono-num rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-1 text-[11px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                            >
-                              {btn.label}
-                            </button>
-                          ))}
+                            { p: 1, done: t.part1_done, total: 6 },
+                            { p: 2, done: t.part2_done, total: 25 },
+                            { p: 3, done: t.part3_done, total: 39 },
+                            { p: 4, done: t.part4_done, total: 30 },
+                          ].map((btn) => {
+                            const completed = btn.done >= btn.total;
+                            const started = btn.done > 0 && !completed;
+                            return (
+                              <button
+                                key={btn.p}
+                                disabled={busy}
+                                onClick={() => runAction(() => onStartSet(t.test_no, btn.p, true))}
+                                style={
+                                  completed
+                                    ? {
+                                        backgroundColor: "var(--correct-bg)",
+                                        borderColor: "var(--correct-border)",
+                                        color: "var(--correct-fg)",
+                                      }
+                                    : started
+                                      ? {
+                                          backgroundColor: "var(--bg-elevated)",
+                                          borderColor: "var(--border-strong)",
+                                          color: "var(--text-primary)",
+                                        }
+                                      : undefined
+                                }
+                                className="btn-press font-mono-num rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-1 text-[11px] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                              >
+                                P{btn.p} {btn.done}/{btn.total}
+                              </button>
+                            );
+                          })}
                         </div>
                         <button
                           disabled={busy}
                           onClick={() =>
                             runAction(() => onStartSet(t.test_no, null, true, "listening"))
                           }
-                          className="flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11.5px] font-medium transition-colors hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)]"
+                          className="btn-press flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11.5px] font-medium hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)]"
                         >
                           <Headphones size={11} />
                           <span>听力全套</span>
@@ -330,19 +379,38 @@ export function HomePage({
                       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           {[
-                            { p: 5, label: `P5 (${t.part5_done}/30)` },
-                            { p: 6, label: `P6 (${t.part6_done}/16)` },
-                            { p: 7, label: `P7 (${t.part7_done}/54)` },
-                          ].map((btn) => (
-                            <button
-                              key={btn.p}
-                              disabled={busy}
-                              onClick={() => runAction(() => onStartSet(t.test_no, btn.p, true))}
-                              className="font-mono-num rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-1 text-[11.5px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                            >
-                              {btn.label}
-                            </button>
-                          ))}
+                            { p: 5, done: t.part5_done, total: 30 },
+                            { p: 6, done: t.part6_done, total: 16 },
+                            { p: 7, done: t.part7_done, total: 54 },
+                          ].map((btn) => {
+                            const completed = btn.done >= btn.total;
+                            const started = btn.done > 0 && !completed;
+                            return (
+                              <button
+                                key={btn.p}
+                                disabled={busy}
+                                onClick={() => runAction(() => onStartSet(t.test_no, btn.p, true))}
+                                style={
+                                  completed
+                                    ? {
+                                        backgroundColor: "var(--correct-bg)",
+                                        borderColor: "var(--correct-border)",
+                                        color: "var(--correct-fg)",
+                                      }
+                                    : started
+                                      ? {
+                                          backgroundColor: "var(--bg-elevated)",
+                                          borderColor: "var(--border-strong)",
+                                          color: "var(--text-primary)",
+                                        }
+                                      : undefined
+                                }
+                                className="btn-press font-mono-num rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-1 text-[11px] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                              >
+                                P{btn.p} {btn.done}/{btn.total}
+                              </button>
+                            );
+                          })}
                         </div>
                         <button
                           disabled={busy}
@@ -351,7 +419,7 @@ export function HomePage({
                               onStartSet(t.test_no, null, true, hasL ? "reading" : null)
                             )
                           }
-                          className="flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11.5px] font-medium transition-colors hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)]"
+                          className="btn-press flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11.5px] font-medium hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)]"
                         >
                           <Play size={11} />
                           <span>
