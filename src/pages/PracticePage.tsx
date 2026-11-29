@@ -1,18 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   FileImage,
   FileText,
+  Headphones,
   HelpCircle,
+  RotateCcw,
   Trophy,
+  Volume2,
   XCircle,
 } from "lucide-react";
 import { AiExplainDrawer } from "../components/AiExplainDrawer";
 import { ExplanationPanel } from "../components/ExplanationPanel";
+import { ListeningPlayer } from "../components/ListeningPlayer";
+import { MarkdownView } from "../components/MarkdownView";
 import { PageImageViewer } from "../components/PageImageViewer";
 import { api } from "../lib/api";
 import type {
@@ -26,13 +33,18 @@ interface PracticePageProps {
   sessionId: string;
   pageImgFilter: PageImgFilter;
   onChangePageImgFilter: (m: PageImgFilter) => void;
+  audioAutoPlay: boolean;
+  audioRate: number;
+  onChangeAudioAutoPlay: (v: boolean) => void;
+  onChangeAudioRate: (r: number) => void;
   onExit: () => void;
   onQuickMore: () => Promise<void>;
   onGoWrongBook: () => void;
   onActiveQuestionChange?: (ctx: { id: string; stem: string } | null) => void;
 }
 
-const OPTION_KEYS = ["A", "B", "C", "D"] as const;
+const OPTION_KEYS_4 = ["A", "B", "C", "D"] as const;
+const OPTION_KEYS_3 = ["A", "B", "C"] as const;
 
 function formatSeconds(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -40,10 +52,35 @@ function formatSeconds(sec: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+/**
+ * Find the contiguous slice [start, end] belonging to the same Part 3/4 listening passage.
+ * All other parts return single-item range [idx, idx].
+ */
+function getDisplayGroupRange(questions: QuestionItemDto[], idx: number): [number, number] {
+  const q = questions[idx];
+  if (!q || (q.part !== 3 && q.part !== 4) || !q.passage) {
+    return [idx, idx];
+  }
+  const pid = q.passage.id;
+  let start = idx;
+  let end = idx;
+  while (start > 0 && questions[start - 1].passage?.id === pid) {
+    start -= 1;
+  }
+  while (end + 1 < questions.length && questions[end + 1].passage?.id === pid) {
+    end += 1;
+  }
+  return [start, end];
+}
+
 export function PracticePage({
   sessionId,
   pageImgFilter,
   onChangePageImgFilter,
+  audioAutoPlay,
+  audioRate,
+  onChangeAudioAutoPlay,
+  onChangeAudioRate,
   onExit,
   onQuickMore,
   onGoWrongBook,
@@ -54,18 +91,24 @@ export function PracticePage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [showExplanation, setShowExplanation] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
-  const [preGuess, setPreGuess] = useState(false);
-  const [feedbackBanner, setFeedbackBanner] = useState<{
-    kind: "cooldown" | "mastered" | "guessed";
-    text: string;
-  } | null>(null);
+  // Per-question UI states keyed by question.id (supports multi-question Part 3/4 groups cleanly)
+  const [expandedExplMap, setExpandedExplMap] = useState<Record<string, boolean>>({});
+  const [preGuessMap, setPreGuessMap] = useState<Record<string, boolean>>({});
+  const [bannerMap, setBannerMap] = useState<
+    Record<string, { kind: "cooldown" | "mastered" | "guessed"; text: string }>
+  >({});
+  const [aiQuestionId, setAiQuestionId] = useState<string | null>(null);
   const [finishedScreen, setFinishedScreen] = useState(false);
 
-  // Split pane state for Part 6/7
+  // Listening state: transcript is ALWAYS hidden by default; clicking reveal replays from 00:00
+  const [transcriptVisible, setTranscriptVisible] = useState(false);
+  const [replaySignal, setReplaySignal] = useState(0);
+  const [togglePlaySignal, setTogglePlaySignal] = useState(0);
+  const lastAudioIdRef = useRef<string | null>(null);
+
+  // Split pane state
   const [leftView, setLeftView] = useState<"image" | "text">("image");
-  const [leftPct, setLeftPct] = useState(56);
+  const [leftPct, setLeftPct] = useState(50);
   const draggingRef = useRef(false);
 
   // Timing
@@ -76,19 +119,32 @@ export function PracticePage({
     let active = true;
     setLoading(true);
     setFinishedScreen(false);
+    setExpandedExplMap({});
+    setPreGuessMap({});
+    setBannerMap({});
+    setAiQuestionId(null);
+    lastAudioIdRef.current = null;
     api
       .getSessionDetail(sessionId)
       .then((detail) => {
         if (!active) return;
         setSession(detail);
-        // Jump to first unanswered question if resuming
         const firstUnanswered = detail.questions.findIndex((q) => !q.user_answer);
         const startIdx =
           firstUnanswered >= 0
             ? firstUnanswered
             : Math.min(detail.current_index, Math.max(0, detail.questions.length - 1));
         setIndex(startIdx);
-        setShowExplanation(Boolean(detail.questions[startIdx]?.user_answer));
+        // Initialize pre-existing guess & reading explanation states
+        const initGuess: Record<string, boolean> = {};
+        const initExpl: Record<string, boolean> = {};
+        for (const q of detail.questions) {
+          if (q.user_answer?.is_guessed) initGuess[q.id] = true;
+          if (q.user_answer && q.part >= 5) initExpl[q.id] = true;
+        }
+        setPreGuessMap(initGuess);
+        setExpandedExplMap(initExpl);
+        setTranscriptVisible(false);
         questionStartRef.current = Date.now();
       })
       .catch((e) => active && setError(String(e)))
@@ -109,7 +165,21 @@ export function PracticePage({
 
   const currentQ: QuestionItemDto | undefined = session?.questions[index];
 
-  // Auto-select image mode for image-only passages when switching questions
+  // Contiguous group for Part 3/4 (all 3 questions of the same conversation/talk shown together!)
+  const [groupStart, groupEnd] = useMemo(() => {
+    if (!session || !session.questions.length) return [0, 0];
+    return getDisplayGroupRange(session.questions, index);
+  }, [session, index]);
+
+  const groupQuestions: QuestionItemDto[] = useMemo(() => {
+    if (!session) return [];
+    return session.questions.slice(groupStart, groupEnd + 1);
+  }, [session, groupStart, groupEnd]);
+
+  const isMultiGroup = groupQuestions.length > 1;
+  const isListening = Boolean(currentQ && currentQ.part >= 1 && currentQ.part <= 4);
+
+  // Sync per-group state when switching to a new question / new listening passage
   useEffect(() => {
     if (!currentQ) {
       onActiveQuestionChange?.(null);
@@ -117,14 +187,26 @@ export function PracticePage({
     }
     onActiveQuestionChange?.({ id: currentQ.id, stem: currentQ.stem_md });
     questionStartRef.current = Date.now();
-    setPreGuess(Boolean(currentQ.user_answer?.is_guessed));
-    setShowExplanation(Boolean(currentQ.user_answer));
-    setFeedbackBanner(null);
-    if (currentQ.passage) {
-      if (currentQ.passage.source_pages.length === 0) {
-        setLeftView("text");
-      } else if (currentQ.passage.image_only) {
-        setLeftView("image");
+
+    const qIsListening = currentQ.part >= 1 && currentQ.part <= 4;
+    if (qIsListening) {
+      const unitKey = currentQ.audio_id ?? currentQ.id;
+      if (lastAudioIdRef.current !== unitKey) {
+        lastAudioIdRef.current = unitKey;
+        setTranscriptVisible(false);
+        const hasGraphic = (currentQ.passage?.image_files?.length ?? 0) > 0;
+        if (currentQ.part === 3 || currentQ.part === 4) {
+          setLeftView(hasGraphic ? "image" : "text");
+        }
+      }
+    } else {
+      lastAudioIdRef.current = null;
+      if (currentQ.passage) {
+        if (currentQ.passage.source_pages.length === 0) {
+          setLeftView("text");
+        } else if (currentQ.passage.image_only) {
+          setLeftView("image");
+        }
       }
     }
     return () => onActiveQuestionChange?.(null);
@@ -135,7 +217,7 @@ export function PracticePage({
     const onMove = (e: MouseEvent) => {
       if (!draggingRef.current) return;
       const pct = (e.clientX / window.innerWidth) * 100;
-      setLeftPct(Math.max(35, Math.min(72, pct)));
+      setLeftPct(Math.max(32, Math.min(68, pct)));
     };
     const onUp = () => {
       draggingRef.current = false;
@@ -148,28 +230,50 @@ export function PracticePage({
     };
   }, []);
 
-  const handleChoose = useCallback(
-    async (letter: string) => {
-      if (!session || !currentQ || currentQ.user_answer) return;
+  const handleRevealTranscriptAndReplay = useCallback(() => {
+    setTranscriptVisible(true);
+    if (currentQ && (currentQ.part === 3 || currentQ.part === 4)) {
+      setLeftView("text");
+    }
+    setReplaySignal((n) => n + 1);
+  }, [currentQ]);
+
+  const handleToggleTranscriptShortcut = useCallback(() => {
+    if (!transcriptVisible) {
+      handleRevealTranscriptAndReplay();
+    } else {
+      setTranscriptVisible(false);
+    }
+  }, [transcriptVisible, handleRevealTranscriptAndReplay]);
+
+  const handleChooseFor = useCallback(
+    async (qIdx: number, letter: string) => {
+      if (!session) return;
+      const targetQ = session.questions[qIdx];
+      if (!targetQ || targetQ.user_answer) return;
+      if (targetQ.part === 2 && letter === "D") return;
+
+      const isGuessed = Boolean(preGuessMap[targetQ.id]);
       const elapsedMs = Date.now() - questionStartRef.current;
+      questionStartRef.current = Date.now();
       try {
         const res: SubmitAnswerResult = await api.submitAnswer(
           session.id,
-          currentQ.id,
+          targetQ.id,
           letter,
-          preGuess,
+          isGuessed,
           elapsedMs
         );
         setSession((prev) => {
           if (!prev) return prev;
           const nextQuestions = prev.questions.map((q, i) =>
-            i === index
+            i === qIdx
               ? {
                   ...q,
                   user_answer: {
                     chosen: letter,
                     is_correct: res.is_correct,
-                    is_guessed: preGuess,
+                    is_guessed: isGuessed,
                     is_flagged: false,
                     elapsed_ms: elapsedMs,
                   },
@@ -179,78 +283,114 @@ export function PracticePage({
           );
           return { ...prev, questions: nextQuestions };
         });
-        setShowExplanation(true);
+
+        // For Reading, auto-expand explanation; for Listening, keep hidden until user toggles E / reveals transcript
+        if (targetQ.part >= 5) {
+          setExpandedExplMap((m) => ({ ...m, [targetQ.id]: true }));
+        }
         if (res.just_mastered) {
-          setFeedbackBanner({
-            kind: "mastered",
-            text: "跨天连续答对 2 次，该错题已自动标记「已掌握」",
-          });
+          setBannerMap((m) => ({
+            ...m,
+            [targetQ.id]: {
+              kind: "mastered",
+              text: "跨天连续答对 2 次，该错题已自动标记「已掌握」",
+            },
+          }));
         } else if (res.cooldown_blocked) {
-          setFeedbackBanner({
-            kind: "cooldown",
-            text: "今日已巩固过该错题，明天再答对一次即可自动掌握",
-          });
-        } else if (res.is_correct && preGuess) {
-          setFeedbackBanner({
-            kind: "guessed",
-            text: "已标记为「蒙对/不稳」，强制收入错题库待后续巩固",
-          });
+          setBannerMap((m) => ({
+            ...m,
+            [targetQ.id]: {
+              kind: "cooldown",
+              text: "今日已巩固过该错题，明天再答对一次即可自动掌握",
+            },
+          }));
+        } else if (res.is_correct && isGuessed) {
+          setBannerMap((m) => ({
+            ...m,
+            [targetQ.id]: {
+              kind: "guessed",
+              text: "已标记为「蒙对/不稳」，强制收入错题库待后续巩固",
+            },
+          }));
+        }
+
+        // In multi-question Part 3/4 groups, auto-focus keyboard pointer to the next unanswered question in the same group
+        const [gs, ge] = getDisplayGroupRange(session.questions, qIdx);
+        if (ge > gs) {
+          for (let k = gs; k <= ge; k++) {
+            if (k !== qIdx && !session.questions[k].user_answer) {
+              setIndex(k);
+              break;
+            }
+          }
         }
       } catch (e) {
         setError(String(e));
       }
     },
-    [session, currentQ, index, preGuess]
+    [session, preGuessMap]
   );
 
-  const handleToggleGuess = useCallback(async () => {
-    if (!session || !currentQ) return;
-    const nextVal = !preGuess;
-    setPreGuess(nextVal);
-    if (currentQ.user_answer) {
-      try {
-        const wm = await api.toggleGuessFlag(session.id, currentQ.id, nextVal);
-        setSession((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            questions: prev.questions.map((q, i) =>
-              i === index
-                ? {
-                    ...q,
-                    user_answer: q.user_answer ? { ...q.user_answer, is_guessed: nextVal } : null,
-                    wrong_meta: wm,
-                  }
-                : q
-            ),
-          };
-        });
-        if (nextVal) {
-          setFeedbackBanner({
-            kind: "guessed",
-            text: "已标记「蒙对/不稳」，同步收录至错题库",
+  const handleToggleGuessFor = useCallback(
+    async (qIdx: number) => {
+      if (!session) return;
+      const targetQ = session.questions[qIdx];
+      if (!targetQ) return;
+      const nextVal = !Boolean(preGuessMap[targetQ.id]);
+      setPreGuessMap((m) => ({ ...m, [targetQ.id]: nextVal }));
+      if (targetQ.user_answer) {
+        try {
+          const wm = await api.toggleGuessFlag(session.id, targetQ.id, nextVal);
+          setSession((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              questions: prev.questions.map((q, i) =>
+                i === qIdx
+                  ? {
+                      ...q,
+                      user_answer: q.user_answer
+                        ? { ...q.user_answer, is_guessed: nextVal }
+                        : null,
+                      wrong_meta: wm,
+                    }
+                  : q
+              ),
+            };
           });
+          if (nextVal) {
+            setBannerMap((m) => ({
+              ...m,
+              [targetQ.id]: {
+                kind: "guessed",
+                text: "已标记「蒙对/不稳」，同步收录至错题库",
+              },
+            }));
+          }
+        } catch (e) {
+          setError(String(e));
         }
-      } catch (e) {
-        setError(String(e));
       }
-    }
-  }, [session, currentQ, index, preGuess]);
+    },
+    [session, preGuessMap]
+  );
 
   const handleNext = useCallback(() => {
     if (!session) return;
-    if (index + 1 < session.questions.length) {
-      setIndex((i) => i + 1);
+    if (groupEnd + 1 < session.questions.length) {
+      setIndex(groupEnd + 1);
     } else {
       setFinishedScreen(true);
     }
-  }, [session, index]);
+  }, [session, groupEnd]);
 
   const handlePrev = useCallback(() => {
-    setIndex((i) => Math.max(0, i - 1));
-  }, []);
+    if (!session || groupStart <= 0) return;
+    const [prevStart] = getDisplayGroupRange(session.questions, groupStart - 1);
+    setIndex(prevStart);
+  }, [session, groupStart]);
 
-  // Full keyboard flow (UI Design Spec v1.0)
+  // Full keyboard flow (supports single questions AND Part 3/4 multi-question groups)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (finishedScreen) return;
@@ -260,26 +400,52 @@ export function PracticePage({
         onExit();
         return;
       }
-      if (!currentQ) return;
+      if (!session || !currentQ) return;
+      const qIsListening = currentQ.part >= 1 && currentQ.part <= 4;
 
-      if (!currentQ.user_answer) {
-        if (k === "1" || k === "a") void handleChoose("A");
-        else if (k === "2" || k === "b") void handleChoose("B");
-        else if (k === "3" || k === "c") void handleChoose("C");
-        else if (k === "4" || k === "d") void handleChoose("D");
-      } else {
+      // In a Part 3/4 group, keyboard picks the focused unanswered question (or first unanswered in group)
+      let targetIdx = index;
+      if (isMultiGroup && currentQ.user_answer) {
+        const firstUnans = groupQuestions.findIndex((q) => !q.user_answer);
+        if (firstUnans >= 0) targetIdx = groupStart + firstUnans;
+      }
+      const targetQ = session.questions[targetIdx];
+      const allGroupAnswered = groupQuestions.every((q) => Boolean(q.user_answer));
+
+      if (targetQ && !targetQ.user_answer) {
+        if (k === "1" || k === "a") void handleChooseFor(targetIdx, "A");
+        else if (k === "2" || k === "b") void handleChooseFor(targetIdx, "B");
+        else if (k === "3" || k === "c") void handleChooseFor(targetIdx, "C");
+        else if ((k === "4" || k === "d") && targetQ.part !== 2) void handleChooseFor(targetIdx, "D");
+      } else if (allGroupAnswered) {
         if (k === "enter" || k === " ") {
           e.preventDefault();
           handleNext();
         }
       }
 
+      if (qIsListening) {
+        if (k === "t") {
+          e.preventDefault();
+          handleToggleTranscriptShortcut();
+          return;
+        } else if (k === "r") {
+          e.preventDefault();
+          setReplaySignal((n) => n + 1);
+          return;
+        } else if (k === "p") {
+          e.preventDefault();
+          setTogglePlaySignal((n) => n + 1);
+          return;
+        }
+      }
+
       if (k === "e" && currentQ.user_answer) {
-        setShowExplanation((v) => !v);
+        setExpandedExplMap((m) => ({ ...m, [currentQ.id]: !m[currentQ.id] }));
       } else if (k === "a" && currentQ.user_answer) {
-        setAiOpen((v) => !v);
+        setAiQuestionId((cur) => (cur === currentQ.id ? null : currentQ.id));
       } else if (k === "m") {
-        void handleToggleGuess();
+        void handleToggleGuessFor(targetIdx);
       } else if (k === "arrowright") {
         handleNext();
       } else if (k === "arrowleft") {
@@ -288,7 +454,21 @@ export function PracticePage({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentQ, finishedScreen, handleChoose, handleNext, handlePrev, handleToggleGuess, onExit]);
+  }, [
+    session,
+    currentQ,
+    index,
+    groupStart,
+    groupQuestions,
+    isMultiGroup,
+    finishedScreen,
+    handleChooseFor,
+    handleNext,
+    handlePrev,
+    handleToggleGuessFor,
+    handleToggleTranscriptShortcut,
+    onExit,
+  ]);
 
   if (loading) {
     return (
@@ -358,7 +538,7 @@ export function PracticePage({
               style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
               className="w-full rounded-lg py-2.5 text-[13.5px] font-semibold transition-opacity hover:opacity-90"
             >
-              手感不错，再来 5 题 Part 5
+              手感不错，再来 5 题速刷
             </button>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -380,181 +560,529 @@ export function PracticePage({
     );
   }
 
-  const progressPct = Math.round(((index + 1) / session.questions.length) * 100);
-  const isSplit = Boolean(currentQ.passage);
-  const userAns = currentQ.user_answer;
+  const progressPct = Math.round(((groupEnd + 1) / session.questions.length) * 100);
+  const hasPart1Photo = currentQ.part === 1 && currentQ.image_files.length > 0;
+  const isPart34 = currentQ.part === 3 || currentQ.part === 4;
+  const isPart67 = currentQ.part === 6 || currentQ.part === 7;
+  const isSplit = Boolean(currentQ.passage || hasPart1Photo);
 
-  const questionCard = (
+  const aiTargetQ = aiQuestionId
+    ? session.questions.find((q) => q.id === aiQuestionId) ?? currentQ
+    : currentQ;
+
+  // Action buttons inside ListeningPlayer for revealing transcript + immediate replay
+  const listeningTranscriptActions = isListening ? (
+    transcriptVisible ? (
+      <>
+        <button
+          onClick={() => setReplaySignal((n) => n + 1)}
+          style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+          className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-opacity hover:opacity-90"
+        >
+          <RotateCcw size={13} />
+          <span>再朗诵一遍</span>
+          <span className="kbd-cap ml-0.5 !border-black/20 !bg-black/15 !text-inherit">R</span>
+        </button>
+        <button
+          onClick={() => setTranscriptVisible(false)}
+          className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-[12px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+        >
+          <EyeOff size={13} />
+          <span>隐藏原文</span>
+        </button>
+      </>
+    ) : (
+      <>
+        <button
+          onClick={handleRevealTranscriptAndReplay}
+          style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+          className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-opacity hover:opacity-90"
+          title="显示听力原文并立即从头再朗读一遍 (快捷键 T)"
+        >
+          <Volume2 size={13} />
+          <span>显示原文并再朗诵一遍</span>
+          <span className="kbd-cap ml-0.5 !border-black/20 !bg-black/15 !text-inherit">T</span>
+        </button>
+        <button
+          onClick={() => {
+            setTranscriptVisible(true);
+            if (isPart34) setLeftView("text");
+          }}
+          className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-[12px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+          title="仅显示原文，不重播"
+        >
+          <Eye size={13} />
+          <span>仅看原文</span>
+        </button>
+      </>
+    )
+  ) : null;
+
+  // Render a single question block (used both for standalone parts and each sub-question in Part 3/4 groups)
+  const renderQuestionBlock = (q: QuestionItemDto, qIdx: number, compactGroupCard: boolean) => {
+    const qUserAns = q.user_answer;
+    const qGuess = Boolean(preGuessMap[q.id]);
+    const qExplOpen = Boolean(expandedExplMap[q.id]);
+    const qBanner = bannerMap[q.id];
+    const optKeys = q.part === 2 ? OPTION_KEYS_3 : OPTION_KEYS_4;
+    const isFocusedInGroup = compactGroupCard && qIdx === index;
+
+    return (
+      <div
+        key={q.id}
+        onClick={() => {
+          if (compactGroupCard && qIdx !== index) setIndex(qIdx);
+        }}
+        style={
+          compactGroupCard
+            ? {
+                borderColor: isFocusedInGroup ? "var(--border-strong)" : "var(--border-subtle)",
+                backgroundColor: "var(--bg-surface)",
+              }
+            : undefined
+        }
+        className={
+          compactGroupCard
+            ? "space-y-3 rounded-xl border p-4 transition-colors"
+            : "space-y-4"
+        }
+      >
+        {/* Meta row */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="font-mono-num flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[12px] font-medium">
+              {q.part <= 4 && <Headphones size={12} className="text-[var(--text-secondary)]" />}
+              <span>
+                {q.test_no > 0 ? `Test ${String(q.test_no).padStart(2, "0")}` : "扩展题库"} · P
+                {q.part} · Q{q.q_no}
+              </span>
+            </span>
+            <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[12px] text-[var(--text-secondary)]">
+              {q.category}
+            </span>
+            {q.wrong_meta.in_wrong_book && !q.wrong_meta.mastered && (
+              <span
+                style={{
+                  backgroundColor: "var(--guess-bg)",
+                  color: "var(--guess-fg)",
+                  border: "1px solid var(--guess-border)",
+                }}
+                className="font-mono-num rounded-md px-2 py-0.5 text-[11.5px]"
+              >
+                错题连对 {q.wrong_meta.correct_streak}/2
+              </span>
+            )}
+          </div>
+
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleToggleGuessFor(qIdx);
+            }}
+            style={{
+              backgroundColor: qGuess ? "var(--guess-bg)" : "transparent",
+              color: qGuess ? "var(--guess-fg)" : "var(--text-secondary)",
+              borderColor: qGuess ? "var(--guess-border)" : "var(--border-subtle)",
+            }}
+            className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors hover:border-[var(--border-strong)]"
+            title="快捷键 M：即使答对也强制收入错题库"
+          >
+            <HelpCircle size={13} />
+            <span>{qGuess ? "已标蒙对" : "蒙对/不稳"}</span>
+            {(!compactGroupCard || isFocusedInGroup) && <span className="kbd-cap ml-0.5">M</span>}
+          </button>
+        </div>
+
+        {/* Stem */}
+        {q.part === 1 ? (
+          <div className="text-[14px] text-[var(--text-secondary)]">
+            请观察左侧照片并听音频，选出最准确描述画面内容的句子：
+          </div>
+        ) : q.part === 2 ? (
+          transcriptVisible ? (
+            <div className="selectable-text rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-3 text-[16.5px] leading-[1.65] text-[var(--text-primary)]">
+              <div className="mb-1 text-[11px] font-medium text-[var(--text-muted)]">问句原文</div>
+              {q.stem_md}
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-[13.5px] text-[var(--text-secondary)]">
+              <Headphones size={15} className="shrink-0 text-[var(--text-muted)]" />
+              <span>盲听应答中 · 问句与选项原文已隐藏（听不清可点击上方「显示原文并再朗诵一遍」）</span>
+            </div>
+          )
+        ) : q.stem_md ? (
+          <div
+            className={`selectable-text font-normal tracking-[-0.005em] text-[var(--text-primary)] ${
+              compactGroupCard ? "text-[15.5px] leading-[1.6]" : "text-[17px] leading-[1.7]"
+            }`}
+          >
+            <span className="font-mono-num mr-1.5 text-[13px] font-semibold text-[var(--text-muted)]">
+              {q.q_no}.
+            </span>
+            {q.stem_md}
+          </div>
+        ) : (
+          <div className="text-[14px] text-[var(--text-secondary)]">
+            请结合左侧文章第 ({q.q_no}) 处空缺选择最佳选项：
+          </div>
+        )}
+
+        {/* Options */}
+        <div className={compactGroupCard ? "space-y-2" : "space-y-2.5"}>
+          {optKeys.map((letter, oIdx) => {
+            const hideOptionText = (q.part === 1 || q.part === 2) && !transcriptVisible;
+            const text = hideOptionText ? `听音辨析选项 ${letter}` : q.options[letter] ?? "";
+            const isChosen = qUserAns?.chosen === letter;
+            const isAnswer = q.answer === letter;
+
+            let borderColor = "var(--border-subtle)";
+            let bgColor = compactGroupCard ? "var(--bg-canvas)" : "var(--bg-surface)";
+            if (qUserAns) {
+              if (isAnswer) {
+                borderColor = "var(--correct-border)";
+                bgColor = "var(--correct-bg)";
+              } else if (isChosen && !isAnswer) {
+                borderColor = "var(--wrong-border)";
+                bgColor = "var(--wrong-bg)";
+              }
+            }
+
+            return (
+              <button
+                key={letter}
+                disabled={Boolean(qUserAns)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleChooseFor(qIdx, letter);
+                }}
+                style={{ borderColor, backgroundColor: bgColor }}
+                className={`group flex w-full items-start justify-between gap-3 rounded-xl border text-left transition-all duration-150 enabled:hover:border-[var(--border-strong)] enabled:hover:bg-[var(--bg-elevated)] ${
+                  compactGroupCard ? "px-3.5 py-2.5" : "px-4 py-3"
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <span className="kbd-cap mt-0.5 shrink-0">{letter}</span>
+                  <span
+                    className={
+                      hideOptionText
+                        ? "text-[14px] text-[var(--text-muted)]"
+                        : `selectable-text leading-[1.5] text-[var(--text-primary)] ${
+                            compactGroupCard ? "text-[14.5px]" : "text-[15px]"
+                          }`
+                    }
+                  >
+                    {text}
+                  </span>
+                </div>
+
+                <div className="mt-0.5 shrink-0">
+                  {qUserAns && isAnswer && (
+                    <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--correct-fg)]">
+                      <CheckCircle2 size={15} />
+                      <span>正确</span>
+                    </span>
+                  )}
+                  {qUserAns && isChosen && !isAnswer && (
+                    <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--wrong-fg)]">
+                      <XCircle size={15} />
+                      <span>你的选择</span>
+                    </span>
+                  )}
+                  {!qUserAns && (!compactGroupCard || isFocusedInGroup) && (
+                    <span className="font-mono-num text-[11px] text-[var(--text-muted)] opacity-0 transition-opacity group-hover:opacity-100">
+                      按 {oIdx + 1}
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Cooldown / Mastered / Guessed Banner */}
+        {qBanner && (
+          <div
+            style={{
+              backgroundColor:
+                qBanner.kind === "mastered" ? "var(--correct-bg)" : "var(--guess-bg)",
+              borderColor:
+                qBanner.kind === "mastered" ? "var(--correct-border)" : "var(--guess-border)",
+              color: qBanner.kind === "mastered" ? "var(--correct-fg)" : "var(--guess-fg)",
+            }}
+            className="rounded-lg border px-3.5 py-2 text-[12.5px] font-medium"
+          >
+            {qBanner.text}
+          </div>
+        )}
+
+        {/* Per-question explanation action row */}
+        {qUserAns && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setExpandedExplMap((m) => ({ ...m, [q.id]: !m[q.id] }));
+                }}
+                className="flex items-center gap-1.5 text-[12.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <span>{qExplOpen ? "收起译文与解析" : "展开译文与解析"}</span>
+                {(!compactGroupCard || isFocusedInGroup) && <span className="kbd-cap">E</span>}
+              </button>
+              {!compactGroupCard && isListening && !transcriptVisible && (
+                <button
+                  onClick={handleRevealTranscriptAndReplay}
+                  className="flex items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                >
+                  <Volume2 size={12} />
+                  <span>对照原文重听</span>
+                </button>
+              )}
+            </div>
+
+            {!compactGroupCard && (
+              <button
+                onClick={handleNext}
+                style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                className="flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold transition-opacity hover:opacity-90"
+              >
+                <span>{groupEnd + 1 < session.questions.length ? "下一题" : "完成本局"}</span>
+                <ArrowRight size={14} />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Per-question Explanation Panel */}
+        {qUserAns && qExplOpen && (
+          <ExplanationPanel
+            question={q}
+            showPassageTranslation={Boolean(q.passage)}
+            onOpenAi={() => setAiQuestionId(q.id)}
+          />
+        )}
+      </div>
+    );
+  };
+
+  const groupAnsweredCount = groupQuestions.filter((q) => Boolean(q.user_answer)).length;
+  const allGroupAnswered = groupAnsweredCount === groupQuestions.length;
+
+  const rightPaneContent = (
     <div className="space-y-4">
-      {/* Meta row */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="font-mono-num rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[12px] font-medium">
-            {currentQ.test_no > 0
-              ? `Test ${String(currentQ.test_no).padStart(2, "0")}`
-              : "扩展题库"}{" "}
-            · P{currentQ.part} · Q{currentQ.q_no}
+      {/* Shared Listening Audio Player (sticky at top for Part 3/4 multi-question scroll!) */}
+      {isListening && currentQ.audio_url && currentQ.audio_id && (
+        <div className={isMultiGroup ? "sticky top-0 z-10 bg-[var(--bg-canvas)] pb-2" : ""}>
+          <ListeningPlayer
+            audioId={currentQ.audio_id}
+            audioUrl={currentQ.audio_url}
+            durationMs={currentQ.audio_duration_ms}
+            autoPlay={audioAutoPlay}
+            playbackRate={audioRate}
+            replaySignal={replaySignal}
+            togglePlaySignal={togglePlaySignal}
+            onChangeAutoPlay={onChangeAudioAutoPlay}
+            onChangeRate={onChangeAudioRate}
+            extraActions={listeningTranscriptActions}
+          />
+        </div>
+      )}
+
+      {/* Multi-question header hint for Part 3/4 */}
+      {isMultiGroup && (
+        <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
+          <span>
+            本段{currentQ.part === 3 ? "对话" : "独白"}共 {groupQuestions.length} 题（Q
+            {groupQuestions[0].q_no}–Q{groupQuestions[groupQuestions.length - 1].q_no}
+            ），可边听边直接勾选全部答案
           </span>
-          <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[12px] text-[var(--text-secondary)]">
-            {currentQ.category}
+          <span className="font-mono-num">
+            已答 {groupAnsweredCount}/{groupQuestions.length}
           </span>
-          {currentQ.wrong_meta.in_wrong_book && !currentQ.wrong_meta.mastered && (
-            <span
-              style={{
-                backgroundColor: "var(--guess-bg)",
-                color: "var(--guess-fg)",
-                border: "1px solid var(--guess-border)",
-              }}
-              className="font-mono-num rounded-md px-2 py-0.5 text-[11.5px]"
+        </div>
+      )}
+
+      {/* Render all questions in the group */}
+      {groupQuestions.map((q, offset) =>
+        renderQuestionBlock(q, groupStart + offset, isMultiGroup)
+      )}
+
+      {/* Group navigation footer for Part 3/4 */}
+      {isMultiGroup && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+          {!transcriptVisible ? (
+            <button
+              onClick={handleRevealTranscriptAndReplay}
+              className="flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
             >
-              错题连对 {currentQ.wrong_meta.correct_streak}/2
+              <Volume2 size={13} />
+              <span>显示原文并再朗诵一遍 (T)</span>
+            </button>
+          ) : (
+            <span className="text-[12px] text-[var(--text-muted)]">
+              {allGroupAnswered ? "本段全部作答完成，可按 Enter 进入下一段" : "答完本段所有题目后自动解锁快捷键切段"}
             </span>
           )}
-        </div>
-
-        <button
-          onClick={handleToggleGuess}
-          style={{
-            backgroundColor: preGuess ? "var(--guess-bg)" : "transparent",
-            color: preGuess ? "var(--guess-fg)" : "var(--text-secondary)",
-            borderColor: preGuess ? "var(--guess-border)" : "var(--border-subtle)",
-          }}
-          className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors hover:border-[var(--border-strong)]"
-          title="快捷键 M：即使答对也强制收入错题库"
-        >
-          <HelpCircle size={13} />
-          <span>{preGuess ? "已标蒙对" : "蒙对/不稳"}</span>
-          <span className="kbd-cap ml-0.5">M</span>
-        </button>
-      </div>
-
-      {/* Stem */}
-      {currentQ.stem_md ? (
-        <div className="selectable-text text-[17px] leading-[1.7] font-normal tracking-[-0.005em] text-[var(--text-primary)]">
-          {currentQ.stem_md}
-        </div>
-      ) : (
-        <div className="text-[14px] text-[var(--text-secondary)]">
-          请结合左侧文章第 ({currentQ.q_no}) 处空缺选择最佳选项：
-        </div>
-      )}
-
-      {/* Options */}
-      <div className="space-y-2.5">
-        {OPTION_KEYS.map((letter, idx) => {
-          const text = currentQ.options[letter] ?? "";
-          const isChosen = userAns?.chosen === letter;
-          const isAnswer = currentQ.answer === letter;
-
-          let borderColor = "var(--border-subtle)";
-          let bgColor = "var(--bg-surface)";
-          if (userAns) {
-            if (isAnswer) {
-              borderColor = "var(--correct-border)";
-              bgColor = "var(--correct-bg)";
-            } else if (isChosen && !isAnswer) {
-              borderColor = "var(--wrong-border)";
-              bgColor = "var(--wrong-bg)";
-            }
-          }
-
-          return (
-            <button
-              key={letter}
-              disabled={Boolean(userAns)}
-              onClick={() => handleChoose(letter)}
-              style={{ borderColor, backgroundColor: bgColor }}
-              className="group flex w-full items-start justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-all duration-150 enabled:hover:border-[var(--border-strong)] enabled:hover:bg-[var(--bg-elevated)]"
-            >
-              <div className="flex items-start gap-3">
-                <span className="kbd-cap mt-0.5 shrink-0">{letter}</span>
-                <span className="selectable-text text-[15px] leading-[1.55] text-[var(--text-primary)]">
-                  {text}
-                </span>
-              </div>
-
-              <div className="mt-0.5 shrink-0">
-                {userAns && isAnswer && (
-                  <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--correct-fg)]">
-                    <CheckCircle2 size={15} />
-                    <span>正确</span>
-                  </span>
-                )}
-                {userAns && isChosen && !isAnswer && (
-                  <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--wrong-fg)]">
-                    <XCircle size={15} />
-                    <span>你的选择</span>
-                  </span>
-                )}
-                {!userAns && (
-                  <span className="font-mono-num text-[11px] text-[var(--text-muted)] opacity-0 transition-opacity group-hover:opacity-100">
-                    按 {idx + 1}
-                  </span>
-                )}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Cooldown / Mastered / Guessed Banner */}
-      {feedbackBanner && (
-        <div
-          style={{
-            backgroundColor:
-              feedbackBanner.kind === "mastered" ? "var(--correct-bg)" : "var(--guess-bg)",
-            borderColor:
-              feedbackBanner.kind === "mastered" ? "var(--correct-border)" : "var(--guess-border)",
-            color:
-              feedbackBanner.kind === "mastered" ? "var(--correct-fg)" : "var(--guess-fg)",
-          }}
-          className="rounded-lg border px-3.5 py-2 text-[12.5px] font-medium"
-        >
-          {feedbackBanner.text}
-        </div>
-      )}
-
-      {/* Action bar after answering */}
-      {userAns && (
-        <div className="flex items-center justify-between pt-1">
-          <button
-            onClick={() => setShowExplanation((v) => !v)}
-            className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          >
-            <span>{showExplanation ? "收起解析" : "展开解析"}</span>
-            <span className="kbd-cap">E</span>
-          </button>
 
           <button
             onClick={handleNext}
-            style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
-            className="flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold transition-opacity hover:opacity-90"
+            style={
+              allGroupAnswered
+                ? { backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }
+                : undefined
+            }
+            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold transition-opacity hover:opacity-90 ${
+              allGroupAnswered
+                ? ""
+                : "border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+            }`}
           >
-            <span>{index + 1 < session.questions.length ? "下一题" : "完成本局"}</span>
+            <span>
+              {groupEnd + 1 < session.questions.length
+                ? `下一段${currentQ.part === 3 ? "对话" : "独白"}`
+                : "完成本局"}
+            </span>
             <ArrowRight size={14} />
           </button>
         </div>
       )}
-
-      {/* Explanation Panel */}
-      {userAns && showExplanation && (
-        <ExplanationPanel
-          question={currentQ}
-          showPassageTranslation={isSplit}
-          onOpenAi={() => setAiOpen(true)}
-        />
-      )}
     </div>
   );
+
+  // Build Left Pane content for split views (Part 1 Photo / Part 3-4 Graphic+Transcript / Part 6-7 Reading)
+  const renderLeftPane = () => {
+    if (hasPart1Photo) {
+      return (
+        <PageImageViewer
+          imageFiles={currentQ.image_files}
+          filterMode={pageImgFilter}
+          onChangeFilter={onChangePageImgFilter}
+          isPhoto
+        />
+      );
+    }
+    if (isPart34 && currentQ.passage) {
+      const hasGraphic = currentQ.passage.image_files.length > 0;
+      if (hasGraphic && leftView === "image") {
+        return (
+          <PageImageViewer
+            imageFiles={currentQ.passage.image_files}
+            filterMode={pageImgFilter}
+            onChangeFilter={onChangePageImgFilter}
+          />
+        );
+      }
+      if (!transcriptVisible) {
+        return (
+          <div className="flex h-full flex-col items-center justify-center px-8 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]">
+              <Headphones size={22} strokeWidth={1.6} />
+            </div>
+            <div className="mt-4 text-[15px] font-semibold">
+              Part {currentQ.part} · Questions {currentQ.passage.q_from}–{currentQ.passage.q_to}
+            </div>
+            <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              听力{currentQ.part === 3 ? "对话" : "独白"}原文已默认隐藏，右侧已同时展开本段全部{" "}
+              {groupQuestions.length} 道题目，边听边选无需翻页。
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                onClick={handleRevealTranscriptAndReplay}
+                style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-[13px] font-semibold transition-opacity hover:opacity-90"
+              >
+                <Volume2 size={14} />
+                <span>显示原文并再朗诵一遍</span>
+                <span className="kbd-cap ml-0.5 !border-black/20 !bg-black/15 !text-inherit">T</span>
+              </button>
+              {hasGraphic && (
+                <button
+                  onClick={() => setLeftView("image")}
+                  className="flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-3.5 py-2 text-[12.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  <FileImage size={13} />
+                  <span>查看题干图表</span>
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      }
+      return (
+        <div className="flex h-full flex-col">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-2.5 text-[12px]">
+            <span className="font-mono-num text-[var(--text-muted)]">
+              听力原文 · Questions {currentQ.passage.q_from}–{currentQ.passage.q_to}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setReplaySignal((n) => n + 1)}
+                className="flex items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)]"
+              >
+                <RotateCcw size={11} />
+                <span>再朗诵一遍</span>
+              </button>
+              <button
+                onClick={() => setTranscriptVisible(false)}
+                className="flex items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2 py-1 text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <EyeOff size={11} />
+                <span>隐藏</span>
+              </button>
+            </div>
+          </div>
+          <div className="selectable-text flex-1 overflow-y-auto px-7 py-5">
+            <MarkdownView content={currentQ.passage.passage_md || "(暂无原文)"} />
+          </div>
+        </div>
+      );
+    }
+
+    // Reading Part 6/7
+    if (isPart67 && currentQ.passage) {
+      return leftView === "image" ? (
+        <PageImageViewer
+          pages={currentQ.passage.source_pages}
+          filterMode={pageImgFilter}
+          onChangeFilter={onChangePageImgFilter}
+        />
+      ) : (
+        <div className="h-full overflow-y-auto px-7 py-6">
+          <div className="mb-3 flex items-center justify-between text-[12px] text-[var(--text-muted)]">
+            <span className="font-mono-num">
+              Questions {currentQ.passage.q_from}–{currentQ.passage.q_to} ·{" "}
+              {currentQ.passage.passage_type}
+            </span>
+            {currentQ.passage.image_only && (
+              <button
+                onClick={() => setLeftView("image")}
+                className="text-[var(--guess-fg)] underline"
+              >
+                该篇为原书图片排版，点击切回原书页图
+              </button>
+            )}
+          </div>
+          <div className="selectable-text whitespace-pre-wrap text-[15.5px] leading-[1.78] text-[var(--text-primary)]">
+            {currentQ.passage.passage_md}
+          </div>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  const showLeftSwitcher =
+    (isPart67 && (currentQ.passage?.source_pages.length ?? 0) > 0) ||
+    (isPart34 && (currentQ.passage?.image_files.length ?? 0) > 0);
 
   return (
     <div className="flex h-full flex-col bg-[var(--bg-canvas)]">
       <AiExplainDrawer
-        open={aiOpen}
-        questionId={currentQ.id}
-        questionLabel={`T${String(currentQ.test_no).padStart(2, "0")}·Q${currentQ.q_no}`}
-        userChosen={userAns?.chosen ?? null}
-        onClose={() => setAiOpen(false)}
+        open={Boolean(aiQuestionId)}
+        questionId={aiTargetQ.id}
+        questionLabel={`T${String(aiTargetQ.test_no).padStart(2, "0")}·Q${aiTargetQ.q_no}`}
+        userChosen={aiTargetQ.user_answer?.chosen ?? null}
+        onClose={() => setAiQuestionId(null)}
       />
       {/* Compact Zen Focus Header (44px) */}
       <header className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-4">
@@ -580,13 +1108,15 @@ export function PracticePage({
             />
           </div>
           <span className="font-mono-num text-[12px] text-[var(--text-secondary)]">
-            {index + 1} / {session.questions.length}
+            {isMultiGroup
+              ? `${groupStart + 1}–${groupEnd + 1} / ${session.questions.length}`
+              : `${index + 1} / ${session.questions.length}`}
           </span>
         </div>
 
         {/* Right controls */}
         <div className="flex items-center gap-3">
-          {isSplit && (currentQ.passage?.source_pages.length ?? 0) > 0 && (
+          {showLeftSwitcher && (
             <div className="flex items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5">
               <button
                 onClick={() => setLeftView("image")}
@@ -597,7 +1127,7 @@ export function PracticePage({
                 className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium"
               >
                 <FileImage size={12} />
-                <span>原书页图</span>
+                <span>{isPart34 ? "图表" : "原书页图"}</span>
               </button>
               <button
                 onClick={() => setLeftView("text")}
@@ -608,24 +1138,24 @@ export function PracticePage({
                 className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium"
               >
                 <FileText size={12} />
-                <span>纯文本</span>
+                <span>{isPart34 ? "原文" : "纯文本"}</span>
               </button>
             </div>
           )}
 
           <div className="flex items-center gap-1">
             <button
-              disabled={index === 0}
+              disabled={groupStart === 0}
               onClick={handlePrev}
               className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)] disabled:opacity-30"
-              title="上一题 (←)"
+              title={isMultiGroup ? "上一段 (←)" : "上一题 (←)"}
             >
               <ChevronLeft size={14} />
             </button>
             <button
               onClick={handleNext}
               className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)]"
-              title="下一题 (→)"
+              title={isMultiGroup ? "下一段 (→)" : "下一题 (→)"}
             >
               <ChevronRight size={14} />
             </button>
@@ -638,40 +1168,11 @@ export function PracticePage({
       </header>
 
       {/* Main Content Area */}
-      {isSplit && currentQ.passage ? (
+      {isSplit ? (
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          {/* Left pane: Page image OR cleaned passage text */}
           <div style={{ width: `${leftPct}%` }} className="h-full shrink-0 overflow-hidden">
-            {leftView === "image" ? (
-              <PageImageViewer
-                pages={currentQ.passage.source_pages}
-                filterMode={pageImgFilter}
-                onChangeFilter={onChangePageImgFilter}
-              />
-            ) : (
-              <div className="h-full overflow-y-auto px-7 py-6">
-                <div className="mb-3 flex items-center justify-between text-[12px] text-[var(--text-muted)]">
-                  <span className="font-mono-num">
-                    Questions {currentQ.passage.q_from}–{currentQ.passage.q_to} ·{" "}
-                    {currentQ.passage.passage_type}
-                  </span>
-                  {currentQ.passage.image_only && (
-                    <button
-                      onClick={() => setLeftView("image")}
-                      className="text-[var(--guess-fg)] underline"
-                    >
-                      该篇为原书图片排版，点击切回原书页图
-                    </button>
-                  )}
-                </div>
-                <div className="selectable-text whitespace-pre-wrap text-[15.5px] leading-[1.78] text-[var(--text-primary)]">
-                  {currentQ.passage.passage_md}
-                </div>
-              </div>
-            )}
+            {renderLeftPane()}
           </div>
-
-          {/* Drag Resizer */}
           <div
             onMouseDown={() => {
               draggingRef.current = true;
@@ -679,14 +1180,11 @@ export function PracticePage({
             className="w-1 shrink-0 cursor-col-resize bg-[var(--border-subtle)] transition-colors hover:bg-[var(--border-strong)]"
             title="左右拖动调整分屏宽度"
           />
-
-          {/* Right pane: Question + Options + Explanation */}
-          <div className="min-w-0 flex-1 overflow-y-auto px-6 py-6">{questionCard}</div>
+          <div className="min-w-0 flex-1 overflow-y-auto px-6 py-5">{rightPaneContent}</div>
         </div>
       ) : (
-        /* Part 5 Centered Single Column */
         <div className="flex-1 overflow-y-auto px-6 py-8">
-          <div className="mx-auto max-w-[760px]">{questionCard}</div>
+          <div className="mx-auto max-w-[760px]">{rightPaneContent}</div>
         </div>
       )}
 
@@ -694,8 +1192,22 @@ export function PracticePage({
       <footer className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-5 text-[11.5px] text-[var(--text-muted)]">
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1.5">
-            <span className="kbd-cap">1-4</span> / <span className="kbd-cap">A-D</span> 选答案
+            <span className="kbd-cap">{currentQ.part === 2 ? "1-3" : "1-4"}</span> /{" "}
+            <span className="kbd-cap">{currentQ.part === 2 ? "A-C" : "A-D"}</span> 选答案
           </span>
+          {isListening && (
+            <>
+              <span className="flex items-center gap-1.5">
+                <span className="kbd-cap">T</span> 显示原文并重播
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="kbd-cap">R</span> 重播
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="kbd-cap">P</span> 暂停/播
+              </span>
+            </>
+          )}
           <span className="flex items-center gap-1.5">
             <span className="kbd-cap">M</span> 标蒙对
           </span>
@@ -703,9 +1215,8 @@ export function PracticePage({
             <span className="kbd-cap">E</span> 解析
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="kbd-cap">Enter</span> 下一题
+            <span className="kbd-cap">Enter</span> {isMultiGroup ? "下一段" : "下一题"}
           </span>
-          <span className="text-[var(--text-muted)]">· 双击/划选英文词一键入陌生词库</span>
         </div>
         <span className="font-mono-num">Esc 退出</span>
       </footer>

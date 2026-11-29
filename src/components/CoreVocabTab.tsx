@@ -9,6 +9,8 @@ import {
   RotateCcw,
   Search,
   Trophy,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { speakWord, stopSpeaking } from "../lib/speech";
@@ -16,15 +18,22 @@ import type {
   CoreVocabItemDto,
   CoreVocabListSummaryDto,
 } from "../lib/types";
+import { FlashcardAiExplain } from "./FlashcardAiExplain";
 import { PronounceButtons } from "./PronounceButtons";
 
 interface CoreVocabTabProps {
+  flashcardAutoPronounce: boolean;
+  onChangeFlashcardAutoPronounce: (v: boolean) => void;
   onVocabMutated: () => void;
 }
 
 const PAGE_SIZE = 40;
 
-export function CoreVocabTab({ onVocabMutated }: CoreVocabTabProps) {
+export function CoreVocabTab({
+  flashcardAutoPronounce,
+  onChangeFlashcardAutoPronounce,
+  onVocabMutated,
+}: CoreVocabTabProps) {
   const [summaries, setSummaries] = useState<CoreVocabListSummaryDto[]>([]);
   const [listFilter, setListFilter] = useState<string>("TSL");
   const [band, setBand] = useState<number | null>(null);
@@ -123,6 +132,14 @@ export function CoreVocabTab({ onVocabMutated }: CoreVocabTabProps) {
     [deck, deckIdx, deckDone, onVocabMutated, loadSummaries]
   );
 
+  // Auto-pronounce when starting core flashcard deck or advancing to next word
+  const activeDeckWord = deck && !deckDone ? deck[deckIdx]?.word ?? null : null;
+  useEffect(() => {
+    if (!activeDeckWord || !flashcardAutoPronounce) return;
+    speakWord(activeDeckWord, "us");
+    return () => stopSpeaking();
+  }, [activeDeckWord, flashcardAutoPronounce]);
+
   useEffect(() => {
     if (!deck) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -169,9 +186,24 @@ export function CoreVocabTab({ onVocabMutated }: CoreVocabTabProps) {
           <span className="font-mono-num text-[13px] text-[var(--text-secondary)]">
             核心词闪卡 · {Math.min(deckIdx + 1, deck.length)} / {deck.length}
           </span>
-          <span className="font-mono-num text-[12px] text-[var(--text-muted)]">
-            已掌握 {deckStats.known} · 加陌生词 {deckStats.added}
-          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onChangeFlashcardAutoPronounce(!flashcardAutoPronounce)}
+              style={{
+                backgroundColor: flashcardAutoPronounce ? "var(--bg-elevated)" : "transparent",
+                color: flashcardAutoPronounce ? "var(--text-primary)" : "var(--text-muted)",
+              }}
+              className="flex items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[11.5px] hover:border-[var(--border-strong)]"
+              title="切换闪卡自动播音（可在设置中修改）"
+            >
+              {flashcardAutoPronounce ? <Volume2 size={12} /> : <VolumeX size={12} />}
+              <span>{flashcardAutoPronounce ? "自动播音" : "已静音"}</span>
+            </button>
+            <span className="font-mono-num text-[12px] text-[var(--text-muted)]">
+              已掌握 {deckStats.known} · 加陌生词 {deckStats.added}
+            </span>
+          </div>
         </div>
 
         {deckDone ? (
@@ -240,7 +272,8 @@ export function CoreVocabTab({ onVocabMutated }: CoreVocabTabProps) {
               ) : (
                 <div className="mt-8 text-[12.5px] text-[var(--text-muted)]">
                   点击卡片或按 <span className="kbd-cap mx-1">Space</span> 查看释义 · 按{" "}
-                  <span className="kbd-cap mx-1">S</span> 朗读发音
+                  <span className="kbd-cap mx-1">S</span> 朗读发音 · 按{" "}
+                  <span className="kbd-cap mx-1">A</span> AI 讲解
                 </div>
               )}
             </div>
@@ -273,6 +306,12 @@ export function CoreVocabTab({ onVocabMutated }: CoreVocabTabProps) {
                 </button>
               </div>
             )}
+
+            <FlashcardAiExplain
+              word={cur.word}
+              meaning={cur.meaning}
+              contextSentence={cur.definition_en || null}
+            />
           </div>
         )}
       </div>

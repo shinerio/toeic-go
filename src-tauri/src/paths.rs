@@ -10,6 +10,7 @@ pub struct AppPaths {
     pub user_db: PathBuf,
     pub images_dir: PathBuf,
     pub guides_dir: PathBuf,
+    pub audio_dir: PathBuf,
 }
 
 impl AppPaths {
@@ -24,6 +25,7 @@ impl AppPaths {
         let user_db = data_dir.join("user.db");
         let images_dir = resources_dir.join("images");
         let guides_dir = resources_dir.join("guides");
+        let audio_dir = resources_dir.join("audio");
 
         // Ensure data/ exists and is writable (guards against Program Files placement)
         fs::create_dir_all(&data_dir).map_err(|e| {
@@ -43,6 +45,7 @@ impl AppPaths {
             user_db,
             images_dir,
             guides_dir,
+            audio_dir,
         })
     }
 

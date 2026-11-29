@@ -25,7 +25,7 @@ export function ResourceSetupScreen({
     try {
       const next = await api.importResourcesZip(zipPath);
       setInfo(
-        `导入成功：${next.question_count} 题 · ${next.guide_count} 篇手册 · ${next.image_count} 张配图`
+        `导入成功（${next.has_listening ? "听力+阅读完整包" : "仅阅读轻量包"}）：${next.question_count} 题 · ${next.guide_count} 篇手册 · ${next.image_count} 张配图${next.audio_count > 0 ? ` · ${next.audio_count} 段音频` : ""}`
       );
       await onImported();
     } catch (e) {
@@ -106,11 +106,11 @@ export function ResourceSetupScreen({
           ) : (
             <div className="space-y-3">
               <div className="text-[13.5px] font-medium">
-                将 <span className="font-mono-num">resources.zip</span> 拖拽到此处，或点击下方按钮选择文件
+                将 <span className="font-mono-num">resources-full.zip</span> 或{" "}
+                <span className="font-mono-num">resources-reading.zip</span> 拖拽到此处，或点击下方按钮选择
               </div>
               <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
-                支持直接导入 Release 发布的 <span className="font-mono-num">resources.zip</span>（也可手动解压到程序同级目录的{" "}
-                <span className="font-mono-num">resources/</span> 文件夹）。导入不会影响个人数据{" "}
+                支持导入「听力+阅读完整包」或「仅阅读轻量包」（后续也可在设置中随时热切换）。导入不会影响个人数据{" "}
                 <span className="font-mono-num">data/user.db</span>。
               </p>
               <button

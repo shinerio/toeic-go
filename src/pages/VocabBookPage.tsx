@@ -9,14 +9,19 @@ import {
   Search,
   Trash2,
   Trophy,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { CoreVocabTab } from "../components/CoreVocabTab";
+import { FlashcardAiExplain } from "../components/FlashcardAiExplain";
 import { PronounceButtons } from "../components/PronounceButtons";
 import { api } from "../lib/api";
 import { speakWord, stopSpeaking } from "../lib/speech";
 import type { VocabBookItemDto } from "../lib/types";
 
 interface VocabBookPageProps {
+  flashcardAutoPronounce: boolean;
+  onChangeFlashcardAutoPronounce: (v: boolean) => void;
   onMutated: () => void;
 }
 
@@ -46,7 +51,11 @@ function HighlightWord({ text, word }: { text: string; word: string }) {
   );
 }
 
-export function VocabBookPage({ onMutated }: VocabBookPageProps) {
+export function VocabBookPage({
+  flashcardAutoPronounce,
+  onChangeFlashcardAutoPronounce,
+  onMutated,
+}: VocabBookPageProps) {
   const [subTab, setSubTab] = useState<"personal" | "core">("personal");
   const [status, setStatus] = useState<"unmastered" | "ready" | "mastered" | "all">("unmastered");
   const [query, setQuery] = useState("");
@@ -161,6 +170,15 @@ export function VocabBookPage({ onMutated }: VocabBookPageProps) {
     [reviewQueue, reviewIdx, reviewDone, onMutated]
   );
 
+  // Auto-pronounce when entering flashcard review or advancing to a new word
+  const activeReviewWord =
+    reviewQueue && !reviewDone ? reviewQueue[reviewIdx]?.word ?? null : null;
+  useEffect(() => {
+    if (!activeReviewWord || !flashcardAutoPronounce) return;
+    speakWord(activeReviewWord, "us");
+    return () => stopSpeaking();
+  }, [activeReviewWord, flashcardAutoPronounce]);
+
   // Flashcard keyboard shortcuts
   useEffect(() => {
     if (!reviewQueue) return;
@@ -209,14 +227,29 @@ export function VocabBookPage({ onMutated }: VocabBookPageProps) {
           <span className="font-mono-num text-[12.5px] text-[var(--text-secondary)]">
             陌生词闪卡 · {Math.min(reviewIdx + 1, reviewQueue.length)} / {reviewQueue.length}
           </span>
-          <span className="font-mono-num text-[12px] text-[var(--text-muted)]">
-            认识 {reviewStats.known} · 忘记 {reviewStats.forgot}
-          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onChangeFlashcardAutoPronounce(!flashcardAutoPronounce)}
+              style={{
+                backgroundColor: flashcardAutoPronounce ? "var(--bg-elevated)" : "transparent",
+                color: flashcardAutoPronounce ? "var(--text-primary)" : "var(--text-muted)",
+              }}
+              className="flex items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[11.5px] hover:border-[var(--border-strong)]"
+              title="切换闪卡自动播音（可在设置中修改）"
+            >
+              {flashcardAutoPronounce ? <Volume2 size={12} /> : <VolumeX size={12} />}
+              <span>{flashcardAutoPronounce ? "自动播音" : "已静音"}</span>
+            </button>
+            <span className="font-mono-num text-[12px] text-[var(--text-muted)]">
+              认识 {reviewStats.known} · 忘记 {reviewStats.forgot}
+            </span>
+          </div>
         </header>
 
-        <div className="flex flex-1 items-center justify-center p-6">
+        <div className="flex flex-1 items-start justify-center overflow-y-auto p-6">
           {reviewDone ? (
-            <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 text-center">
+            <div className="my-auto w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--correct-bg)] text-[var(--correct-fg)]">
                 <Trophy size={22} />
               </div>
@@ -236,7 +269,7 @@ export function VocabBookPage({ onMutated }: VocabBookPageProps) {
               </button>
             </div>
           ) : (
-            <div className="w-full max-w-xl space-y-4">
+            <div className="my-auto w-full max-w-xl space-y-4 py-2">
               {reviewBanner && (
                 <div className="rounded-lg border border-[var(--guess-border)] bg-[var(--guess-bg)] px-3.5 py-2 text-center text-[12.5px] text-[var(--guess-fg)]">
                   {reviewBanner}
@@ -290,7 +323,8 @@ export function VocabBookPage({ onMutated }: VocabBookPageProps) {
                 ) : (
                   <div className="mt-8 text-[12.5px] text-[var(--text-muted)]">
                     点击卡片或按 <span className="kbd-cap mx-1">Space</span> 查看释义 · 按{" "}
-                    <span className="kbd-cap mx-1">S</span> 朗读发音
+                    <span className="kbd-cap mx-1">S</span> 朗读发音 · 按{" "}
+                    <span className="kbd-cap mx-1">A</span> AI 讲解
                   </div>
                 )}
               </div>
@@ -323,6 +357,13 @@ export function VocabBookPage({ onMutated }: VocabBookPageProps) {
                   </button>
                 </div>
               )}
+
+              <FlashcardAiExplain
+                word={cur.word}
+                meaning={cur.meaning}
+                contextSentence={cur.context_sentence}
+                sourceQuestionId={cur.source_question_id}
+              />
             </div>
           )}
         </div>
@@ -393,7 +434,11 @@ export function VocabBookPage({ onMutated }: VocabBookPageProps) {
         </div>
 
         {subTab === "core" ? (
-          <CoreVocabTab onVocabMutated={() => { onMutated(); void load(); }} />
+          <CoreVocabTab
+            flashcardAutoPronounce={flashcardAutoPronounce}
+            onChangeFlashcardAutoPronounce={onChangeFlashcardAutoPronounce}
+            onVocabMutated={() => { onMutated(); void load(); }}
+          />
         ) : (
           <>
 

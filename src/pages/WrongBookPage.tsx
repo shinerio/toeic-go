@@ -5,6 +5,7 @@ import type { CategoryStat, WrongBookItemDto } from "../lib/types";
 
 interface WrongBookPageProps {
   categories: CategoryStat[];
+  showListening: boolean;
   onStartRetry: (
     part: number | null,
     category: string | null,
@@ -15,6 +16,7 @@ interface WrongBookPageProps {
 
 export function WrongBookPage({
   categories,
+  showListening,
   onStartRetry,
   onMutated,
 }: WrongBookPageProps) {
@@ -126,9 +128,17 @@ export function WrongBookPage({
               className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[12.5px] text-[var(--text-primary)] outline-none"
             >
               <option value="">全部 Part</option>
-              <option value="5">Part 5</option>
-              <option value="6">Part 6</option>
-              <option value="7">Part 7</option>
+              {showListening && (
+                <>
+                  <option value="1">Part 1 · 照片描述</option>
+                  <option value="2">Part 2 · 问句应答</option>
+                  <option value="3">Part 3 · 简短对话</option>
+                  <option value="4">Part 4 · 简短独白</option>
+                </>
+              )}
+              <option value="5">Part 5 · 词法单句</option>
+              <option value="6">Part 6 · 篇章填空</option>
+              <option value="7">Part 7 · 阅读理解</option>
             </select>
 
             <select

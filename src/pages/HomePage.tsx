@@ -1,46 +1,82 @@
-import { useState } from "react";
-import { ArrowRight, BookMarked, Flame, Play, RotateCcw, Target } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, BookMarked, Flame, Headphones, Play, RotateCcw, Target } from "lucide-react";
 import type { AppOverview, CategoryStat, TestProgress } from "../lib/types";
 
 interface HomePageProps {
   overview: AppOverview | null;
   tests: TestProgress[];
   categories: CategoryStat[];
-  onStartSet: (testNo: number, part: number | null, onlyUnattempted: boolean) => Promise<void>;
+  showListening: boolean;
+  onStartSet: (
+    testNo: number,
+    part: number | null,
+    onlyUnattempted: boolean,
+    section?: "listening" | "reading" | "all" | null
+  ) => Promise<void>;
   onStartDrill: (part: number, category: string | null, count: number) => Promise<void>;
   onOpenSession: (sessionId: string) => void;
   onStartWrongReview: () => Promise<void>;
 }
 
+const LISTENING_DRILL_PARTS = [
+  { p: 1, title: "Part 1 · 照片描述", sub: "实景照片 · 盲听四选一" },
+  { p: 2, title: "Part 2 · 问句应答", sub: "盲听三选一 · 高频反应" },
+  { p: 3, title: "Part 3 · 简短对话", sub: "整篇不拆散 · 含图表题" },
+  { p: 4, title: "Part 4 · 简短独白", sub: "整篇不拆散 · 含图表题" },
+] as const;
+
+const READING_DRILL_PARTS = [
+  { p: 5, title: "Part 5 · 词法单句", sub: "极速键盘流" },
+  { p: 6, title: "Part 6 · 篇章填空", sub: "整篇不拆散" },
+  { p: 7, title: "Part 7 · 阅读理解", sub: "文本 + 原书页图" },
+] as const;
+
 export function HomePage({
   overview,
   tests,
   categories,
+  showListening,
   onStartSet,
   onStartDrill,
   onOpenSession,
   onStartWrongReview,
 }: HomePageProps) {
   const [tab, setTab] = useState<"set" | "drill">("set");
-  const [setSeries, setSetSeries] = useState<"all" | "classic" | "four" | "mock">("all");
+  const [setSeries, setSetSeries] = useState<"all" | "listening" | "classic" | "four" | "mock">("all");
   const [drillPart, setDrillPart] = useState<number>(5);
   const [drillCategory, setDrillCategory] = useState<string>("");
   const [drillCount, setDrillCount] = useState<number>(10);
   const [busy, setBusy] = useState(false);
 
+  // If user switches to Reading-Only mode while a listening Part was selected, reset to Part 5
+  useEffect(() => {
+    if (!showListening && drillPart <= 4) {
+      setDrillPart(5);
+      setDrillCategory("");
+    }
+    if (!showListening && setSeries === "listening") {
+      setSetSeries("all");
+    }
+  }, [showListening, drillPart, setSeries]);
+
+  // In Reading-Only view, hide pure-listening tests (e.g. Test 25)
+  const visibleTests = showListening ? tests : tests.filter((t) => t.reading_total > 0);
   const partCategories = categories.filter((c) => c.part === drillPart);
-  const maxTestNo = tests.reduce((m, t) => Math.max(m, t.test_no), 10);
-  const filteredTests = tests.filter((t) => {
+  const maxTestNo = visibleTests.reduce((m, t) => Math.max(m, t.test_no), 10);
+
+  const filteredTests = visibleTests.filter((t) => {
+    if (setSeries === "listening") return t.listening_total > 0;
     if (setSeries === "classic") return t.test_no <= 10;
     if (setSeries === "four") return t.test_no >= 11 && t.test_no <= 14;
-    if (setSeries === "mock") return t.test_no >= 15;
+    if (setSeries === "mock") return t.test_no >= 15 && t.test_no <= 24;
     return true;
   });
 
-  const testSeriesBadge = (tno: number): string => {
-    if (tno <= 10) return "经典真题";
-    if (tno <= 14) return "全真四套";
-    return "全真模拟";
+  const testSeriesBadge = (t: TestProgress): string => {
+    if (t.test_no <= 10) return showListening && t.listening_total > 0 ? "经典听读" : "经典真题";
+    if (t.test_no <= 14) return "全真四套";
+    if (t.test_no <= 24) return "全真模拟";
+    return "ETS 2026 听力";
   };
 
   const runAction = async (fn: () => Promise<void>) => {
@@ -58,9 +94,13 @@ export function HomePage({
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-[22px] font-semibold tracking-tight">阅读备考工作台</h1>
+            <h1 className="text-[22px] font-semibold tracking-tight">
+              {showListening ? "听读备考工作台" : "阅读备考工作台"}
+            </h1>
             <p style={{ color: "var(--text-secondary)" }} className="mt-1 text-[13.5px]">
-              TOEIC 阅读真题 + 扩展专项题库 · 离线便携版 · 支持键盘流与原书页图对照
+              {showListening
+                ? "TOEIC 听力 (Part 1–4) + 阅读 (Part 5–7) 离线便携版 · 盲听隐藏原文 · 点击即显原文并重播"
+                : "TOEIC 阅读真题 + 扩展专项题库 · 离线便携版 · 支持键盘流与原书页图对照"}
             </p>
           </div>
           {overview?.active_session_id && (
@@ -162,21 +202,29 @@ export function HomePage({
             }}
             className="rounded-lg border border-[var(--border-subtle)] px-4 py-1.5 text-[13px] font-medium transition-colors"
           >
-            专项刷题 (按 Part / 考点)
+            专项刷题 ({showListening ? "Part 1–7 / 考点" : "按 Part / 考点"})
           </button>
         </div>
 
         {/* Set Mode Grid */}
         {tab === "set" ? (
           <div className="space-y-3.5">
-            {tests.length > 10 && (
+            {visibleTests.length > 10 && (
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
-                    { id: "all", label: `全部套卷 (${tests.length})` },
+                    { id: "all", label: `全部套卷 (${visibleTests.length})` },
+                    ...(showListening
+                      ? [
+                          {
+                            id: "listening" as const,
+                            label: `含听力套卷 (${visibleTests.filter((t) => t.listening_total > 0).length})`,
+                          },
+                        ]
+                      : []),
                     { id: "classic", label: "经典真题 (T01–10)" },
                     { id: "four", label: "全真四套 (T11–14)" },
-                    { id: "mock", label: `全真模拟 (T15–${String(maxTestNo).padStart(2, "0")})` },
+                    { id: "mock", label: "全真模拟 (T15–24)" },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -198,8 +246,13 @@ export function HomePage({
 
             <div className="grid grid-cols-2 gap-3.5">
               {filteredTests.map((t) => {
-                const pct = Math.round((t.done / Math.max(1, t.total)) * 100);
+                const effTotal = showListening ? t.total : t.reading_total;
+                const effDone = showListening ? t.done : t.reading_done;
+                const pct = Math.round((effDone / Math.max(1, effTotal)) * 100);
                 const acc = t.done > 0 ? Math.round((t.correct / t.done) * 100) : null;
+                const hasL = showListening && t.listening_total > 0;
+                const hasR = t.reading_total > 0;
+
                 return (
                   <div
                     key={t.test_no}
@@ -211,110 +264,187 @@ export function HomePage({
                           Test {String(t.test_no).padStart(2, "0")}
                         </span>
                         <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-secondary)]">
-                          {testSeriesBadge(t.test_no)}
+                          {testSeriesBadge(t)}
                         </span>
                         <span className="font-mono-num text-[12px] text-[var(--text-muted)]">
-                          {t.done} / {t.total}
+                          {effDone} / {effTotal}
                         </span>
                       </div>
-                    {acc !== null && (
-                      <span
+                      {acc !== null && (
+                        <span
+                          style={{
+                            color: acc >= 75 ? "var(--correct-fg)" : "var(--text-secondary)",
+                          }}
+                          className="font-mono-num text-[12px]"
+                        >
+                          正确率 {acc}%
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                      <div
                         style={{
-                          color: acc >= 75 ? "var(--correct-fg)" : "var(--text-secondary)",
+                          width: `${pct}%`,
+                          backgroundColor: pct === 100 ? "var(--correct-fg)" : "var(--accent-bg)",
                         }}
-                        className="font-mono-num text-[12px]"
-                      >
-                        正确率 {acc}%
-                      </span>
+                        className="h-full rounded-full transition-all"
+                      />
+                    </div>
+
+                    {/* Listening Row */}
+                    {hasL && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {[
+                            { p: 1, label: `P1 ${t.part1_done}/6` },
+                            { p: 2, label: `P2 ${t.part2_done}/25` },
+                            { p: 3, label: `P3 ${t.part3_done}/39` },
+                            { p: 4, label: `P4 ${t.part4_done}/30` },
+                          ].map((btn) => (
+                            <button
+                              key={btn.p}
+                              disabled={busy}
+                              onClick={() => runAction(() => onStartSet(t.test_no, btn.p, true))}
+                              className="font-mono-num rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-1 text-[11px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                            >
+                              {btn.label}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            runAction(() => onStartSet(t.test_no, null, true, "listening"))
+                          }
+                          className="flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11.5px] font-medium transition-colors hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)]"
+                        >
+                          <Headphones size={11} />
+                          <span>听力全套</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Reading Row */}
+                    {hasR && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          {[
+                            { p: 5, label: `P5 (${t.part5_done}/30)` },
+                            { p: 6, label: `P6 (${t.part6_done}/16)` },
+                            { p: 7, label: `P7 (${t.part7_done}/54)` },
+                          ].map((btn) => (
+                            <button
+                              key={btn.p}
+                              disabled={busy}
+                              onClick={() => runAction(() => onStartSet(t.test_no, btn.p, true))}
+                              className="font-mono-num rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-1 text-[11.5px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                            >
+                              {btn.label}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            runAction(() =>
+                              onStartSet(t.test_no, null, true, hasL ? "reading" : null)
+                            )
+                          }
+                          className="flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11.5px] font-medium transition-colors hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)]"
+                        >
+                          <Play size={11} />
+                          <span>
+                            {hasL
+                              ? "阅读全套"
+                              : effDone > 0 && effDone < effTotal
+                                ? "继续"
+                                : "整套"}
+                          </span>
+                        </button>
+                      </div>
                     )}
                   </div>
-
-                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                    <div
-                      style={{
-                        width: `${pct}%`,
-                        backgroundColor: pct === 100 ? "var(--correct-fg)" : "var(--accent-bg)",
-                      }}
-                      className="h-full rounded-full transition-all"
-                    />
-                  </div>
-
-                  <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      {[
-                        { p: 5, label: `P5 (${t.part5_done}/30)` },
-                        { p: 6, label: `P6 (${t.part6_done}/16)` },
-                        { p: 7, label: `P7 (${t.part7_done}/54)` },
-                      ].map((btn) => (
-                        <button
-                          key={btn.p}
-                          disabled={busy}
-                          onClick={() => runAction(() => onStartSet(t.test_no, btn.p, true))}
-                          className="font-mono-num rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-1 text-[11.5px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                        >
-                          {btn.label}
-                        </button>
-                      ))}
-                    </div>
-                    <button
-                      disabled={busy}
-                      onClick={() => runAction(() => onStartSet(t.test_no, null, true))}
-                      className="flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[12px] font-medium transition-colors hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)]"
-                    >
-                      <Play size={11} />
-                      <span>{t.done > 0 && t.done < t.total ? "继续" : "整套"}</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
             </div>
           </div>
         ) : (
           /* Drill Mode */
           <div className="space-y-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
             {/* Step 1: Part */}
-            <div>
-              <div className="mb-2 text-[12.5px] font-medium text-[var(--text-secondary)]">
+            <div className="space-y-3">
+              <div className="text-[12.5px] font-medium text-[var(--text-secondary)]">
                 1. 选择题型 Part
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                {[
-                  {
-                    p: 5,
-                    title: "Part 5 · 词法单句",
-                    desc: `${categories.filter((c) => c.part === 5).reduce((s, c) => s + c.total, 0)} 题 · 极速键盘流`,
-                  },
-                  {
-                    p: 6,
-                    title: "Part 6 · 篇章填空",
-                    desc: `${categories.filter((c) => c.part === 6).reduce((s, c) => s + c.total, 0)} 题 · 整篇不拆散`,
-                  },
-                  {
-                    p: 7,
-                    title: "Part 7 · 阅读理解",
-                    desc: `${categories.filter((c) => c.part === 7).reduce((s, c) => s + c.total, 0)} 题 · 文本+原书页图`,
-                  },
-                ].map((item) => {
-                  const active = drillPart === item.p;
-                  return (
-                    <button
-                      key={item.p}
-                      onClick={() => {
-                        setDrillPart(item.p);
-                        setDrillCategory("");
-                      }}
-                      style={{
-                        borderColor: active ? "var(--text-primary)" : "var(--border-subtle)",
-                        backgroundColor: active ? "var(--selection-bg)" : "var(--bg-canvas)",
-                      }}
-                      className="rounded-xl border p-3.5 text-left transition-colors"
-                    >
-                      <div className="text-[14px] font-medium">{item.title}</div>
-                      <div className="mt-1 text-[12px] text-[var(--text-muted)]">{item.desc}</div>
-                    </button>
-                  );
-                })}
+
+              {showListening && (
+                <div>
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)]">
+                    <Headphones size={12} />
+                    <span>听力专项（默认隐藏原文 · 点击即显原文并重播）</span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2.5">
+                    {LISTENING_DRILL_PARTS.map((item) => {
+                      const cnt = categories
+                        .filter((c) => c.part === item.p)
+                        .reduce((s, c) => s + c.total, 0);
+                      const active = drillPart === item.p;
+                      return (
+                        <button
+                          key={item.p}
+                          onClick={() => {
+                            setDrillPart(item.p);
+                            setDrillCategory("");
+                          }}
+                          style={{
+                            borderColor: active ? "var(--text-primary)" : "var(--border-subtle)",
+                            backgroundColor: active ? "var(--selection-bg)" : "var(--bg-canvas)",
+                          }}
+                          className="rounded-xl border p-3 text-left transition-colors"
+                        >
+                          <div className="text-[13.5px] font-medium">{item.title}</div>
+                          <div className="mt-1 text-[11.5px] text-[var(--text-muted)]">
+                            {cnt} 题 · {item.sub}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                {showListening && (
+                  <div className="mb-1.5 text-[11.5px] text-[var(--text-muted)]">阅读专项</div>
+                )}
+                <div className="grid grid-cols-3 gap-3">
+                  {READING_DRILL_PARTS.map((item) => {
+                    const cnt = categories
+                      .filter((c) => c.part === item.p)
+                      .reduce((s, c) => s + c.total, 0);
+                    const active = drillPart === item.p;
+                    return (
+                      <button
+                        key={item.p}
+                        onClick={() => {
+                          setDrillPart(item.p);
+                          setDrillCategory("");
+                        }}
+                        style={{
+                          borderColor: active ? "var(--text-primary)" : "var(--border-subtle)",
+                          backgroundColor: active ? "var(--selection-bg)" : "var(--bg-canvas)",
+                        }}
+                        className="rounded-xl border p-3.5 text-left transition-colors"
+                      >
+                        <div className="text-[14px] font-medium">{item.title}</div>
+                        <div className="mt-1 text-[12px] text-[var(--text-muted)]">
+                          {cnt} 题 · {item.sub}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
@@ -380,9 +510,7 @@ export function HomePage({
               <button
                 disabled={busy}
                 onClick={() =>
-                  runAction(() =>
-                    onStartDrill(drillPart, drillCategory || null, drillCount)
-                  )
+                  runAction(() => onStartDrill(drillPart, drillCategory || null, drillCount))
                 }
                 style={{
                   backgroundColor: "var(--accent-bg)",

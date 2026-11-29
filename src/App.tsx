@@ -11,6 +11,7 @@ import type {
   NavTab,
   PageImgFilter,
   ResourceStatusDto,
+  StudyScope,
   TestProgress,
   ThemeMode,
 } from "./lib/types";
@@ -39,6 +40,11 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [pageImgFilter, setPageImgFilter] = useState<PageImgFilter>("dark_invert");
+  const [studyScope, setStudyScope] = useState<StudyScope>("all");
+  const [audioAutoPlay, setAudioAutoPlay] = useState(true);
+  const [audioRate, setAudioRate] = useState(1.0);
+  const [flashcardAutoPronounce, setFlashcardAutoPronounce] = useState(true);
+  const [wordSelectAutoPronounce, setWordSelectAutoPronounce] = useState(true);
 
   const [resourceStatus, setResourceStatus] = useState<ResourceStatusDto | null>(null);
   const [overview, setOverview] = useState<AppOverview | null>(null);
@@ -67,6 +73,13 @@ export default function App() {
       document.documentElement.setAttribute("data-theme", savedTheme);
       const savedFilter = (settings.page_img_filter as PageImgFilter) || "dark_invert";
       setPageImgFilter(savedFilter);
+      const savedScope = (settings.study_scope as StudyScope) || "all";
+      setStudyScope(savedScope === "reading_only" ? "reading_only" : "all");
+      setAudioAutoPlay((settings.audio_autoplay ?? "1") !== "0");
+      const parsedRate = Number(settings.audio_rate ?? "1.0");
+      setAudioRate(Number.isFinite(parsedRate) && parsedRate >= 0.5 && parsedRate <= 2.0 ? parsedRate : 1.0);
+      setFlashcardAutoPronounce((settings.flashcard_auto_pronounce ?? "1") !== "0");
+      setWordSelectAutoPronounce((settings.word_select_auto_pronounce ?? "1") !== "0");
 
       if (!resStatus.ready) {
         return;
@@ -135,13 +148,43 @@ export default function App() {
     await refreshData();
   };
 
+  const handleChangeStudyScope = async (next: StudyScope) => {
+    setStudyScope(next);
+    try {
+      await api.setSetting("study_scope", next);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleChangeAudioAutoPlay = (next: boolean) => {
+    setAudioAutoPlay(next);
+    void api.setSetting("audio_autoplay", next ? "1" : "0").catch(() => {});
+  };
+
+  const handleChangeAudioRate = (next: number) => {
+    setAudioRate(next);
+    void api.setSetting("audio_rate", String(next)).catch(() => {});
+  };
+
+  const handleChangeFlashcardAutoPronounce = (next: boolean) => {
+    setFlashcardAutoPronounce(next);
+    void api.setSetting("flashcard_auto_pronounce", next ? "1" : "0").catch(() => {});
+  };
+
+  const handleChangeWordSelectAutoPronounce = (next: boolean) => {
+    setWordSelectAutoPronounce(next);
+    void api.setSetting("word_select_auto_pronounce", next ? "1" : "0").catch(() => {});
+  };
+
   const handleStartSet = async (
     testNo: number,
     part: number | null,
-    onlyUnattempted: boolean
+    onlyUnattempted: boolean,
+    section?: "listening" | "reading" | "all" | null
   ) => {
     try {
-      const sid = await api.startSetSession(testNo, part, onlyUnattempted);
+      const sid = await api.startSetSession(testNo, part, onlyUnattempted, section);
       setActiveSessionId(sid);
     } catch (e) {
       showError(e);
@@ -188,7 +231,10 @@ export default function App() {
   if (activeMockId) {
     return (
       <div className="h-full w-full">
-        <WordSelectionPopover onAdded={() => void refreshData()} />
+        <WordSelectionPopover
+          autoPronounce={wordSelectAutoPronounce}
+          onAdded={() => void refreshData()}
+        />
         <MockRunnerPage
           sessionId={activeMockId}
           pageImgFilter={pageImgFilter}
@@ -209,6 +255,8 @@ export default function App() {
     );
   }
 
+  const showListening = Boolean(resourceStatus?.has_listening) && studyScope !== "reading_only";
+
   // Zen focus mode: Practice / Wrong-Book Review
   if (activeSessionId) {
     return (
@@ -216,12 +264,17 @@ export default function App() {
         <WordSelectionPopover
           questionId={activeQuestionCtx?.id ?? null}
           fallbackContext={activeQuestionCtx?.stem ?? ""}
+          autoPronounce={wordSelectAutoPronounce}
           onAdded={() => void refreshData()}
         />
         <PracticePage
           sessionId={activeSessionId}
           pageImgFilter={pageImgFilter}
           onChangePageImgFilter={handleChangeFilter}
+          audioAutoPlay={audioAutoPlay}
+          audioRate={audioRate}
+          onChangeAudioAutoPlay={handleChangeAudioAutoPlay}
+          onChangeAudioRate={handleChangeAudioRate}
           onActiveQuestionChange={setActiveQuestionCtx}
           onExit={() => {
             setActiveSessionId(null);
@@ -242,7 +295,10 @@ export default function App() {
 
   return (
     <div className="flex h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      <WordSelectionPopover onAdded={() => void refreshData()} />
+      <WordSelectionPopover
+        autoPronounce={wordSelectAutoPronounce}
+        onAdded={() => void refreshData()}
+      />
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -254,6 +310,7 @@ export default function App() {
         vocabCount={overview?.vocab_unmastered ?? 0}
         todayDone={overview?.today_done ?? 0}
         dailyGoal={overview?.daily_goal ?? 20}
+        showListening={showListening}
       />
 
       <main className="relative min-w-0 flex-1 overflow-hidden">
@@ -275,6 +332,7 @@ export default function App() {
             overview={overview}
             tests={tests}
             categories={categories}
+            showListening={showListening}
             onStartSet={handleStartSet}
             onStartDrill={handleStartDrill}
             onOpenSession={(sid) => setActiveSessionId(sid)}
@@ -285,19 +343,25 @@ export default function App() {
         {activeTab === "wrong_book" && (
           <WrongBookPage
             categories={categories}
+            showListening={showListening}
             onStartRetry={handleStartWrongRetry}
             onMutated={() => void refreshData()}
           />
         )}
 
         {activeTab === "vocab_book" && (
-          <VocabBookPage onMutated={() => void refreshData()} />
+          <VocabBookPage
+            flashcardAutoPronounce={flashcardAutoPronounce}
+            onChangeFlashcardAutoPronounce={handleChangeFlashcardAutoPronounce}
+            onMutated={() => void refreshData()}
+          />
         )}
 
         {activeTab === "notes" && <NotesPage />}
 
         {activeTab === "mock" && (
           <MockExamPage
+            showListening={showListening}
             initialReport={pendingMockReport}
             onClearInitialReport={() => setPendingMockReport(null)}
             onOpenMockRunner={(sid) => setActiveMockId(sid)}
@@ -324,9 +388,19 @@ export default function App() {
             theme={theme}
             pageImgFilter={pageImgFilter}
             dailyGoal={overview?.daily_goal ?? 20}
+            studyScope={studyScope}
+            audioAutoPlay={audioAutoPlay}
+            audioRate={audioRate}
+            flashcardAutoPronounce={flashcardAutoPronounce}
+            wordSelectAutoPronounce={wordSelectAutoPronounce}
             onChangeTheme={handleChangeTheme}
             onChangePageImgFilter={handleChangeFilter}
             onChangeDailyGoal={handleChangeDailyGoal}
+            onChangeStudyScope={handleChangeStudyScope}
+            onChangeAudioAutoPlay={handleChangeAudioAutoPlay}
+            onChangeAudioRate={handleChangeAudioRate}
+            onChangeFlashcardAutoPronounce={handleChangeFlashcardAutoPronounce}
+            onChangeWordSelectAutoPronounce={handleChangeWordSelectAutoPronounce}
             onResourcesImported={refreshData}
           />
         )}

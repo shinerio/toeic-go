@@ -45,6 +45,14 @@ pub struct TestProgress {
     pub total: i64,
     pub done: i64,
     pub correct: i64,
+    pub listening_total: i64,
+    pub listening_done: i64,
+    pub reading_total: i64,
+    pub reading_done: i64,
+    pub part1_done: i64,
+    pub part2_done: i64,
+    pub part3_done: i64,
+    pub part4_done: i64,
     pub part5_done: i64,
     pub part6_done: i64,
     pub part7_done: i64,
@@ -77,6 +85,7 @@ pub struct PassageDto {
     pub translation_zh: String,
     pub vocab: Vec<VocabItem>,
     pub source_pages: Vec<i64>,
+    pub image_files: Vec<String>,
     pub image_only: bool,
 }
 
@@ -114,6 +123,10 @@ pub struct QuestionItemDto {
     pub vocab: Vec<VocabItem>,
     pub category: String,
     pub source_pages: Vec<i64>,
+    pub image_files: Vec<String>,
+    pub audio_id: Option<String>,
+    pub audio_url: Option<String>,
+    pub audio_duration_ms: Option<i64>,
     pub user_answer: Option<AnswerRecordDto>,
     pub wrong_meta: WrongMetaDto,
 }
@@ -293,6 +306,14 @@ pub fn list_tests_progress(db: State<'_, DbState>) -> Result<Vec<TestProgress>, 
                 COUNT(*) AS total,
                 COUNT(l.question_id) AS done,
                 COALESCE(SUM(CASE WHEN l.is_correct = 1 THEN 1 ELSE 0 END), 0) AS correct,
+                COALESCE(SUM(CASE WHEN q.part IN (1,2,3,4) THEN 1 ELSE 0 END), 0) AS l_total,
+                COALESCE(SUM(CASE WHEN q.part IN (1,2,3,4) AND l.question_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS l_done,
+                COALESCE(SUM(CASE WHEN q.part IN (5,6,7) THEN 1 ELSE 0 END), 0) AS r_total,
+                COALESCE(SUM(CASE WHEN q.part IN (5,6,7) AND l.question_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS r_done,
+                COALESCE(SUM(CASE WHEN q.part = 1 AND l.question_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS p1_done,
+                COALESCE(SUM(CASE WHEN q.part = 2 AND l.question_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS p2_done,
+                COALESCE(SUM(CASE WHEN q.part = 3 AND l.question_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS p3_done,
+                COALESCE(SUM(CASE WHEN q.part = 4 AND l.question_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS p4_done,
                 COALESCE(SUM(CASE WHEN q.part = 5 AND l.question_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS p5_done,
                 COALESCE(SUM(CASE WHEN q.part = 6 AND l.question_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS p6_done,
                 COALESCE(SUM(CASE WHEN q.part = 7 AND l.question_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS p7_done
@@ -312,9 +333,17 @@ pub fn list_tests_progress(db: State<'_, DbState>) -> Result<Vec<TestProgress>, 
                 total: r.get(1)?,
                 done: r.get(2)?,
                 correct: r.get(3)?,
-                part5_done: r.get(4)?,
-                part6_done: r.get(5)?,
-                part7_done: r.get(6)?,
+                listening_total: r.get(4)?,
+                listening_done: r.get(5)?,
+                reading_total: r.get(6)?,
+                reading_done: r.get(7)?,
+                part1_done: r.get(8)?,
+                part2_done: r.get(9)?,
+                part3_done: r.get(10)?,
+                part4_done: r.get(11)?,
+                part5_done: r.get(12)?,
+                part6_done: r.get(13)?,
+                part7_done: r.get(14)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -401,17 +430,28 @@ pub fn start_set_session(
     db: State<'_, DbState>,
     test_no: i64,
     part: Option<i64>,
+    section: Option<String>, // "listening" | "reading" | "all"
     only_unattempted: bool,
 ) -> Result<String, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    let build_filter = |base: &mut String| {
+        if let Some(p) = part {
+            base.push_str(&format!(" AND q.part = {}", p));
+        } else if let Some(ref sec) = section {
+            match sec.as_str() {
+                "listening" => base.push_str(" AND q.part IN (1, 2, 3, 4)"),
+                "reading" => base.push_str(" AND q.part IN (5, 6, 7)"),
+                _ => {}
+            }
+        }
+    };
+
     let mut sql = String::from("SELECT q.id FROM bank.questions q WHERE q.test_no = ?1");
-    if let Some(p) = part {
-        sql.push_str(&format!(" AND q.part = {}", p));
-    }
+    build_filter(&mut sql);
     if only_unattempted {
         sql.push_str(" AND NOT EXISTS (SELECT 1 FROM answers a WHERE a.question_id = q.id AND a.chosen IS NOT NULL)");
     }
-    sql.push_str(" ORDER BY q.q_no ASC");
+    sql.push_str(" ORDER BY q.part ASC, q.q_no ASC");
 
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
     let mut qids: Vec<String> = stmt
@@ -424,10 +464,8 @@ pub fn start_set_session(
     if qids.is_empty() && only_unattempted {
         let mut fallback_sql =
             String::from("SELECT q.id FROM bank.questions q WHERE q.test_no = ?1");
-        if let Some(p) = part {
-            fallback_sql.push_str(&format!(" AND q.part = {}", p));
-        }
-        fallback_sql.push_str(" ORDER BY q.q_no ASC");
+        build_filter(&mut fallback_sql);
+        fallback_sql.push_str(" ORDER BY q.part ASC, q.q_no ASC");
         let mut stmt2 = conn.prepare(&fallback_sql).map_err(|e| e.to_string())?;
         qids = stmt2
             .query_map([test_no], |r| r.get(0))
@@ -436,12 +474,14 @@ pub fn start_set_session(
             .collect();
     }
 
-    let part_label = match part {
-        Some(p) => format!("Part {}", p),
-        None => "全套 100 题".to_string(),
+    let part_label = match (part, section.as_deref()) {
+        (Some(p), _) => format!("Part {}", p),
+        (None, Some("listening")) => "听力全套 (P1–4)".to_string(),
+        (None, Some("reading")) => "阅读全套 (P5–7)".to_string(),
+        _ => format!("全套 ({} 题)", qids.len()),
     };
     let title = format!("Test {:02} · {}", test_no, part_label);
-    let cfg = serde_json::json!({ "test_no": test_no, "part": part, "only_unattempted": only_unattempted }).to_string();
+    let cfg = serde_json::json!({ "test_no": test_no, "part": part, "section": section, "only_unattempted": only_unattempted }).to_string();
     create_session_record(&conn, "set", &title, &cfg, &qids)
 }
 
@@ -455,8 +495,8 @@ pub fn start_drill_session(
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let limit = count.clamp(1, 100);
 
-    let qids: Vec<String> = if part == 5 {
-        // Prefer never-attempted questions first, then oldest answered
+    let qids: Vec<String> = if part == 1 || part == 2 || part == 5 {
+        // Standalone questions: prefer never-attempted questions first
         let mut sql = String::from(
             "
             SELECT q.id
@@ -467,7 +507,7 @@ pub fn start_drill_session(
                 WHERE chosen IS NOT NULL
                 GROUP BY question_id
             ) st ON q.id = st.question_id
-            WHERE q.part = 5
+            WHERE q.part = ?1
             ",
         );
         if let Some(ref cat) = category {
@@ -475,16 +515,16 @@ pub fn start_drill_session(
                 sql.push_str(&format!(" AND q.category = '{}'", cat.replace('\'', "''")));
             }
         }
-        sql.push_str(" ORDER BY COALESCE(st.cnt, 0) ASC, RANDOM() LIMIT ?1");
+        sql.push_str(" ORDER BY COALESCE(st.cnt, 0) ASC, RANDOM() LIMIT ?2");
         let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
         let rows: Vec<String> = stmt
-            .query_map([limit as i64], |r| r.get(0))
+            .query_map(params![part, limit as i64], |r| r.get(0))
             .map_err(|e| e.to_string())?
             .filter_map(|r| r.ok())
             .collect();
         rows
     } else {
-        // Part 6 / 7: keep passages intact! Pick whole passages prioritizing unattempted ones.
+        // Part 3 / 4 / 6 / 7: keep conversations/talks/passages intact!
         let mut passage_sql = String::from(
             "
             SELECT p.id
@@ -657,37 +697,82 @@ pub fn get_session_detail(
         }
     }
 
+    // Detect optional v2 columns so older reading-only bank.db still loads seamlessly
+    let has_q_img_col = conn
+        .prepare("SELECT image_files_json FROM bank.questions LIMIT 0")
+        .is_ok();
+    let has_p_img_col = conn
+        .prepare("SELECT image_files_json FROM bank.passages LIMIT 0")
+        .is_ok();
+    let has_audio_table = conn
+        .prepare("SELECT id, file_name, duration_ms FROM bank.audio_files LIMIT 0")
+        .is_ok();
+
+    let mut audio_map: HashMap<String, (String, i64)> = HashMap::new();
+    if has_audio_table {
+        if let Ok(mut astmt) =
+            conn.prepare("SELECT id, file_name, duration_ms FROM bank.audio_files")
+        {
+            if let Ok(rows) = astmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            }) {
+                for item in rows.flatten() {
+                    audio_map.insert(item.0, (item.1, item.2));
+                }
+            }
+        }
+    }
+
     // Cache passages
     let mut passage_cache: HashMap<String, PassageDto> = HashMap::new();
     let mut questions = Vec::with_capacity(qids.len());
 
+    let q_sql = if has_q_img_col {
+        "SELECT id, test_no, part, q_no, passage_id, stem_md, options_json,
+                answer, translation_zh, explanation_md, vocab_json, category,
+                source_pages_json, audio_id, image_files_json
+         FROM bank.questions WHERE id = ?1"
+    } else {
+        "SELECT id, test_no, part, q_no, passage_id, stem_md, options_json,
+                answer, translation_zh, explanation_md, vocab_json, category,
+                source_pages_json, audio_id, '[]'
+         FROM bank.questions WHERE id = ?1"
+    };
+    let p_sql = if has_p_img_col {
+        "SELECT id, test_no, part, passage_type, q_from, q_to,
+                passage_md, translation_zh, vocab_json, source_pages_json, image_files_json
+         FROM bank.passages WHERE id = ?1"
+    } else {
+        "SELECT id, test_no, part, passage_type, q_from, q_to,
+                passage_md, translation_zh, vocab_json, source_pages_json, '[]'
+         FROM bank.passages WHERE id = ?1"
+    };
+
     for qid in &qids {
         let row = conn
-            .query_row(
-                "
-                SELECT id, test_no, part, q_no, passage_id, stem_md, options_json,
-                       answer, translation_zh, explanation_md, vocab_json, category, source_pages_json
-                FROM bank.questions WHERE id = ?1
-                ",
-                [qid],
-                |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, i64>(1)?,
-                        r.get::<_, i64>(2)?,
-                        r.get::<_, i64>(3)?,
-                        r.get::<_, Option<String>>(4)?,
-                        r.get::<_, String>(5)?,
-                        r.get::<_, String>(6)?,
-                        r.get::<_, String>(7)?,
-                        r.get::<_, String>(8)?,
-                        r.get::<_, String>(9)?,
-                        r.get::<_, String>(10)?,
-                        r.get::<_, String>(11)?,
-                        r.get::<_, String>(12)?,
-                    ))
-                },
-            )
+            .query_row(q_sql, [qid], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, String>(6)?,
+                    r.get::<_, String>(7)?,
+                    r.get::<_, String>(8)?,
+                    r.get::<_, String>(9)?,
+                    r.get::<_, String>(10)?,
+                    r.get::<_, String>(11)?,
+                    r.get::<_, String>(12)?,
+                    r.get::<_, Option<String>>(13)?,
+                    r.get::<_, String>(14)?,
+                ))
+            })
             .map_err(|e| format!("读取题目 {} 失败: {}", qid, e))?;
 
         let passage = if let Some(ref pid) = row.4 {
@@ -695,33 +780,27 @@ pub fn get_session_detail(
                 Some(cached.clone())
             } else {
                 let p = conn
-                    .query_row(
-                        "
-                        SELECT id, test_no, part, passage_type, q_from, q_to,
-                               passage_md, translation_zh, vocab_json, source_pages_json
-                        FROM bank.passages WHERE id = ?1
-                        ",
-                        [pid],
-                        |r| {
-                            let passage_md: String = r.get(6)?;
-                            let vocab_str: String = r.get(8)?;
-                            let pages_str: String = r.get(9)?;
-                            let image_only = passage_md.starts_with("[原书图片排版材料");
-                            Ok(PassageDto {
-                                id: r.get(0)?,
-                                test_no: r.get(1)?,
-                                part: r.get(2)?,
-                                passage_type: r.get(3)?,
-                                q_from: r.get(4)?,
-                                q_to: r.get(5)?,
-                                passage_md,
-                                translation_zh: r.get(7)?,
-                                vocab: parse_vocab_json(&vocab_str),
-                                source_pages: serde_json::from_str(&pages_str).unwrap_or_default(),
-                                image_only,
-                            })
-                        },
-                    )
+                    .query_row(p_sql, [pid], |r| {
+                        let passage_md: String = r.get(6)?;
+                        let vocab_str: String = r.get(8)?;
+                        let pages_str: String = r.get(9)?;
+                        let img_files_str: String = r.get(10)?;
+                        let image_only = passage_md.starts_with("[原书图片排版材料");
+                        Ok(PassageDto {
+                            id: r.get(0)?,
+                            test_no: r.get(1)?,
+                            part: r.get(2)?,
+                            passage_type: r.get(3)?,
+                            q_from: r.get(4)?,
+                            q_to: r.get(5)?,
+                            passage_md,
+                            translation_zh: r.get(7)?,
+                            vocab: parse_vocab_json(&vocab_str),
+                            source_pages: serde_json::from_str(&pages_str).unwrap_or_default(),
+                            image_files: serde_json::from_str(&img_files_str).unwrap_or_default(),
+                            image_only,
+                        })
+                    })
                     .map_err(|e| format!("读取文章 {} 失败: {}", pid, e))?;
                 passage_cache.insert(pid.clone(), p.clone());
                 Some(p)
@@ -735,6 +814,15 @@ pub fn get_session_detail(
             serde_json::from_str(&row.6).unwrap_or_default();
         let vocab = parse_vocab_json(&row.10);
         let source_pages: Vec<i64> = serde_json::from_str(&row.12).unwrap_or_default();
+        let audio_id = row.13;
+        let image_files: Vec<String> = serde_json::from_str(&row.14).unwrap_or_default();
+        let (audio_url, audio_duration_ms) = match audio_id.as_deref().and_then(|aid| audio_map.get(aid)) {
+            Some((fname, dur_ms)) => (
+                Some(format!("http://toeicres.localhost/audio/{}", fname)),
+                Some(*dur_ms),
+            ),
+            None => (None, None),
+        };
 
         questions.push(QuestionItemDto {
             id: row.0,
@@ -750,6 +838,10 @@ pub fn get_session_detail(
             vocab,
             category: row.11,
             source_pages,
+            image_files,
+            audio_id,
+            audio_url,
+            audio_duration_ms,
             user_answer: ans_map.remove(qid),
             wrong_meta,
         });
@@ -1093,8 +1185,14 @@ pub fn list_wrong_book(
                     .as_deref()
                     .map(|ts| date_part(ts) < today.as_str())
                     .unwrap_or(true);
-            let preview = if stem.is_empty() {
-                format!("Part {} 篇章填空题 (Q{})", r.get::<_, i64>(2)?, r.get::<_, i64>(3)?)
+            let part_num = r.get::<_, i64>(2)?;
+            let q_num = r.get::<_, i64>(3)?;
+            let preview = if part_num == 1 {
+                format!("Part 1 照片描述听力题 (Q{}) · 重刷时自动播音", q_num)
+            } else if part_num == 2 {
+                format!("Part 2 听音应答题 (Q{}) · 盲听不剧透原文", q_num)
+            } else if stem.is_empty() {
+                format!("Part {} 篇章填空题 (Q{})", part_num, q_num)
             } else {
                 stem.chars().take(90).collect()
             };
@@ -1186,9 +1284,13 @@ pub fn set_setting(
         "page_img_filter",
         "daily_goal",
         "close_to_tray",
+        "mute_after_goal",
         "ai_base_url",
         "ai_api_key",
         "ai_model",
+        "study_scope",
+        "audio_autoplay",
+        "audio_rate",
     ]
     .into_iter()
     .collect();
@@ -1565,50 +1667,94 @@ pub fn delete_vocab_word(db: State<'_, DbState>, id: i64) -> Result<(), String> 
 
 // ---------- Reminder Session Launcher (F4) ----------
 
-pub fn create_reminder_session(
+fn draw_reminder_part_questions(
     conn: &rusqlite::Connection,
-    count: usize,
-    target_part: Option<i64>,
+    part: i64,
+    need: usize,
     prefer_wrong: bool,
-    reminder_id: Option<i64>,
-) -> Result<String, String> {
-    let limit = count.clamp(1, 30);
-    let today = today_str();
-    let mut selected: Vec<String> = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
+    today: &str,
+    seen: &mut HashSet<String>,
+) -> Result<Vec<String>, String> {
+    let mut picked: Vec<String> = Vec::new();
+    if need == 0 {
+        return Ok(picked);
+    }
 
     if prefer_wrong {
-        let mut sql = String::from(
+        let sql = format!(
             "
             SELECT wb.question_id
             FROM wrong_book wb
             INNER JOIN bank.questions q ON wb.question_id = q.id
-            WHERE wb.mastered = 0
+            WHERE wb.mastered = 0 AND q.part = ?1
+            ORDER BY CASE WHEN wb.last_correct_at IS NULL OR substr(wb.last_correct_at, 1, 10) < '{}' THEN 0 ELSE 1 END ASC,
+                     wb.wrong_count DESC, RANDOM()
+            LIMIT ?2
             ",
-        );
-        if let Some(p) = target_part {
-            sql.push_str(&format!(" AND q.part = {}", p));
-        }
-        sql.push_str(&format!(
-            " ORDER BY CASE WHEN wb.last_correct_at IS NULL OR substr(wb.last_correct_at, 1, 10) < '{}' THEN 0 ELSE 1 END ASC, wb.wrong_count DESC, RANDOM() LIMIT ?1",
             today
-        ));
+        );
         let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
         let rows: Vec<String> = stmt
-            .query_map([limit as i64], |r| r.get(0))
+            .query_map(params![part, (need + 8) as i64], |r| r.get(0))
             .map_err(|e| e.to_string())?
             .filter_map(|r| r.ok())
             .collect();
         for qid in rows {
+            if picked.len() >= need {
+                break;
+            }
             if seen.insert(qid.clone()) {
-                selected.push(qid);
+                picked.push(qid);
             }
         }
     }
 
-    if selected.len() < limit {
-        let remain = (limit - selected.len()) as i64;
-        let part = target_part.unwrap_or(5);
+    // For passage-grouped parts (Part 3, 4, 6, 7), draw contiguous questions from the same passage so
+    // conversations/talks/reading sets stay together cleanly instead of fragmenting across passages.
+    if picked.len() < need && matches!(part, 3 | 4 | 6 | 7) {
+        let remain = need - picked.len();
+        let passage_sql = "
+            SELECT q.passage_id
+            FROM bank.questions q
+            LEFT JOIN (
+                SELECT question_id, COUNT(*) AS cnt FROM answers WHERE chosen IS NOT NULL GROUP BY question_id
+            ) st ON q.id = st.question_id
+            WHERE q.part = ?1 AND q.passage_id IS NOT NULL AND q.passage_id != ''
+            GROUP BY q.passage_id
+            ORDER BY AVG(COALESCE(st.cnt, 0)) ASC, RANDOM()
+            LIMIT ?2
+        ";
+        let mut pstmt = conn.prepare(passage_sql).map_err(|e| e.to_string())?;
+        let pids: Vec<String> = pstmt
+            .query_map(params![part, (remain + 6) as i64], |r| r.get(0))
+            .map_err(|e| e.to_string())?
+            .filter_map(|r| r.ok())
+            .collect();
+        let mut qstmt = conn
+            .prepare("SELECT id FROM bank.questions WHERE part = ?1 AND passage_id = ?2 ORDER BY q_no ASC")
+            .map_err(|e| e.to_string())?;
+        for pid in pids {
+            if picked.len() >= need {
+                break;
+            }
+            let qids: Vec<String> = qstmt
+                .query_map(params![part, &pid], |r| r.get(0))
+                .map_err(|e| e.to_string())?
+                .filter_map(|r| r.ok())
+                .collect();
+            for qid in qids {
+                if picked.len() >= need {
+                    break;
+                }
+                if seen.insert(qid.clone()) {
+                    picked.push(qid);
+                }
+            }
+        }
+    }
+
+    if picked.len() < need {
+        let remain = (need - picked.len()) as i64;
         let sql = "
             SELECT q.id
             FROM bank.questions q
@@ -1621,18 +1767,118 @@ pub fn create_reminder_session(
         ";
         let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
         let rows: Vec<String> = stmt
-            .query_map(params![part, remain + 10], |r| r.get(0))
+            .query_map(params![part, remain + 12], |r| r.get(0))
             .map_err(|e| e.to_string())?
             .filter_map(|r| r.ok())
             .collect();
         for qid in rows {
-            if selected.len() >= limit {
+            if picked.len() >= need {
                 break;
             }
             if seen.insert(qid.clone()) {
-                selected.push(qid);
+                picked.push(qid);
             }
         }
+    }
+
+    Ok(picked)
+}
+
+pub fn create_reminder_session(
+    conn: &rusqlite::Connection,
+    count: usize,
+    target_parts: &[i64],
+    prefer_wrong: bool,
+    reminder_id: Option<i64>,
+) -> Result<String, String> {
+    let limit = count.clamp(1, 30);
+    let today = today_str();
+
+    // Normalize selected parts (1..=7, sorted & deduped)
+    let mut requested: Vec<i64> = target_parts
+        .iter()
+        .copied()
+        .filter(|p| (1..=7).contains(p))
+        .collect();
+    requested.sort_unstable();
+    requested.dedup();
+    if requested.is_empty() {
+        requested.push(5);
+    }
+
+    // Filter to parts actually present in bank.questions (e.g. if user switched to reading-only pack)
+    let available: Vec<i64> = requested
+        .iter()
+        .copied()
+        .filter(|p| {
+            conn.query_row(
+                "SELECT 1 FROM bank.questions WHERE part = ?1 LIMIT 1",
+                [p],
+                |r| r.get::<_, i64>(0),
+            )
+            .is_ok()
+        })
+        .collect();
+    let active_parts = if available.is_empty() {
+        vec![5]
+    } else {
+        available
+    };
+
+    // Allocate balanced quotas across active_parts; if limit < active_parts.len(), rotate randomly via SQLite RANDOM()
+    let k = active_parts.len();
+    let base = limit / k;
+    let rem = limit % k;
+    let offset: usize = if rem > 0 {
+        let rnd: i64 = conn
+            .query_row("SELECT ABS(RANDOM())", [], |r| r.get(0))
+            .unwrap_or(0);
+        (rnd as usize) % k
+    } else {
+        0
+    };
+
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut buckets: Vec<(i64, Vec<String>)> = Vec::with_capacity(k);
+    let mut total_picked = 0usize;
+
+    for (idx, &part) in active_parts.iter().enumerate() {
+        let extra = if rem > 0 && ((idx + k - offset) % k) < rem {
+            1
+        } else {
+            0
+        };
+        let quota = base + extra;
+        let mut picked = draw_reminder_part_questions(
+            conn,
+            part,
+            quota,
+            prefer_wrong,
+            &today,
+            &mut seen,
+        )?;
+        total_picked += picked.len();
+        buckets.push((part, std::mem::take(&mut picked)));
+    }
+
+    // Spillover: if any part ran short, top up from other selected parts
+    if total_picked < limit {
+        for (part, bucket) in &mut buckets {
+            if total_picked >= limit {
+                break;
+            }
+            let need = limit - total_picked;
+            let extra_picked =
+                draw_reminder_part_questions(conn, *part, need, prefer_wrong, &today, &mut seen)?;
+            total_picked += extra_picked.len();
+            bucket.extend(extra_picked);
+        }
+    }
+
+    // Assemble in ascending Part order so passage groups stay contiguous
+    let mut selected: Vec<String> = Vec::with_capacity(total_picked);
+    for (_, bucket) in buckets {
+        selected.extend(bucket);
     }
 
     if selected.is_empty() {
@@ -1647,14 +1893,25 @@ pub fn create_reminder_session(
 
     let id = Uuid::new_v4().to_string();
     let qids_json = serde_json::to_string(&selected).map_err(|e| e.to_string())?;
+    let parts_label = if active_parts.len() == 1 {
+        format!("Part {}", active_parts[0])
+    } else {
+        let joined = active_parts
+            .iter()
+            .map(|p| p.to_string())
+            .collect::<Vec<_>>()
+            .join("+");
+        format!("Part {} 混合", joined)
+    };
     let title = format!(
         "碎片微任务 · {} ({} 题)",
-        if prefer_wrong { "错题优先" } else { "新题速刷" },
+        parts_label,
         selected.len()
     );
     let cfg = serde_json::json!({
         "reminder_id": reminder_id,
-        "target_part": target_part,
+        "target_part": active_parts.first().copied(),
+        "target_parts": active_parts,
         "prefer_wrong": prefer_wrong
     })
     .to_string();
@@ -1683,8 +1940,24 @@ fn estimate_toeic_reading_score(correct: i64, total: i64) -> i64 {
     } else if norm_correct >= 98 {
         495
     } else {
-        // Piecewise linear approximation of standard ETS TOEIC Reading conversion table
         let score = 5.0 + ((norm_correct - 10) as f64 / 88.0) * 490.0;
+        ((score / 5.0).round() as i64) * 5
+    };
+    raw.clamp(5, 495)
+}
+
+fn estimate_toeic_listening_score(correct: i64, total: i64) -> i64 {
+    if total <= 0 {
+        return 5;
+    }
+    // Standard ETS TOEIC Listening curve (slightly more forgiving at the top: ~93/100 ≈ 495)
+    let norm_correct = ((correct as f64 / total as f64) * 100.0).round() as i64;
+    let raw = if norm_correct <= 12 {
+        5
+    } else if norm_correct >= 94 {
+        495
+    } else {
+        let score = 5.0 + ((norm_correct - 8) as f64 / 86.0) * 490.0;
         ((score / 5.0).round() as i64) * 5
     };
     raw.clamp(5, 495)
@@ -1726,6 +1999,8 @@ pub struct MockReportDto {
     pub wrong_count: i64,
     pub accuracy_pct: i64,
     pub score_est: i64,
+    pub listening_score_est: Option<i64>,
+    pub reading_score_est: Option<i64>,
     pub score_range: String,
     pub elapsed_total_sec: i64,
     pub part_breakdown: Vec<PartTimingStatDto>,
@@ -1744,7 +2019,7 @@ pub fn list_mock_sessions(db: State<'_, DbState>) -> Result<Vec<MockSessionSumma
                 s.score_est, s.started_at, s.finished_at,
                 (SELECT COUNT(*) FROM answers a WHERE a.session_id = s.id AND a.chosen IS NOT NULL) AS ans_cnt
             FROM practice_sessions s
-            WHERE s.mode IN ('mock_full', 'mock_mini')
+            WHERE s.mode LIKE 'mock_%'
             ORDER BY s.started_at DESC
             LIMIT 30
             ",
@@ -1780,95 +2055,175 @@ pub fn list_mock_sessions(db: State<'_, DbState>) -> Result<Vec<MockSessionSumma
 #[tauri::command]
 pub fn start_mock_session(
     db: State<'_, DbState>,
-    spec: String, // "full" | "mini"
+    spec: String, // "full" | "mini" | "listening_full" | "mini_listening" | "full_exam"
     test_no: Option<i64>,
 ) -> Result<String, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
 
-    let (mode, title, duration_ms, qids): (&str, String, i64, Vec<String>) = if spec == "full" {
-        let tno = test_no.unwrap_or(1).max(1);
-        let mut stmt = conn
-            .prepare("SELECT id FROM bank.questions WHERE test_no = ?1 ORDER BY q_no ASC")
-            .map_err(|e| e.to_string())?;
-        let ids: Vec<String> = stmt
-            .query_map([tno], |r| r.get(0))
-            .map_err(|e| e.to_string())?
-            .filter_map(|r| r.ok())
-            .collect();
-        (
-            "mock_full",
-            format!("全真阅读模考 · Test {:02} (75 分钟)", tno),
-            75 * 60 * 1000,
-            ids,
-        )
-    } else {
-        // Mini mock: 25 min, ~33 Qs (10 P5 + 1 P6 passage [4 Qs] + P7 passages until >= 19 Qs)
-        let mut ids: Vec<String> = Vec::new();
-        {
-            let mut s5 = conn
-                .prepare("SELECT id FROM bank.questions WHERE part = 5 ORDER BY RANDOM() LIMIT 10")
+    let (mode, title, duration_ms, qids): (&str, String, i64, Vec<String>) = match spec.as_str() {
+        "full" => {
+            let tno = test_no.unwrap_or(1).max(1);
+            let mut stmt = conn
+                .prepare("SELECT id FROM bank.questions WHERE test_no = ?1 AND part IN (5, 6, 7) ORDER BY q_no ASC")
                 .map_err(|e| e.to_string())?;
-            let r5: Vec<String> = s5
-                .query_map([], |r| r.get(0))
+            let ids: Vec<String> = stmt
+                .query_map([tno], |r| r.get(0))
                 .map_err(|e| e.to_string())?
                 .filter_map(|r| r.ok())
                 .collect();
-            ids.extend(r5);
+            (
+                "mock_full",
+                format!("全真阅读模考 · Test {:02} (75 分钟)", tno),
+                75 * 60 * 1000,
+                ids,
+            )
         }
-        {
-            let p6_id: Option<String> = conn
-                .query_row(
-                    "SELECT id FROM bank.passages WHERE part = 6 ORDER BY RANDOM() LIMIT 1",
-                    [],
-                    |r| r.get(0),
-                )
-                .optional()
+        "listening_full" => {
+            let tno = test_no.unwrap_or(1).max(1);
+            let mut stmt = conn
+                .prepare("SELECT id FROM bank.questions WHERE test_no = ?1 AND part IN (1, 2, 3, 4) ORDER BY q_no ASC")
                 .map_err(|e| e.to_string())?;
-            if let Some(pid) = p6_id {
-                let mut sq = conn
-                    .prepare("SELECT id FROM bank.questions WHERE passage_id = ?1 ORDER BY q_no ASC")
+            let ids: Vec<String> = stmt
+                .query_map([tno], |r| r.get(0))
+                .map_err(|e| e.to_string())?
+                .filter_map(|r| r.ok())
+                .collect();
+            (
+                "mock_listening_full",
+                format!("全真听力模考 · Test {:02} (45 分钟)", tno),
+                45 * 60 * 1000,
+                ids,
+            )
+        }
+        "full_exam" => {
+            let tno = test_no.unwrap_or(1).max(1);
+            let mut stmt = conn
+                .prepare("SELECT id FROM bank.questions WHERE test_no = ?1 ORDER BY part ASC, q_no ASC")
+                .map_err(|e| e.to_string())?;
+            let ids: Vec<String> = stmt
+                .query_map([tno], |r| r.get(0))
+                .map_err(|e| e.to_string())?
+                .filter_map(|r| r.ok())
+                .collect();
+            (
+                "mock_exam_200",
+                format!("听读全真联考 · Test {:02} (120 分钟)", tno),
+                120 * 60 * 1000,
+                ids,
+            )
+        }
+        "mini_listening" => {
+            // Mini listening mock: 15 min, ~25 Qs (2 P1 + 8 P2 + 3 P3 passages [9 Qs] + 2 P4 passages [6 Qs])
+            let mut ids: Vec<String> = Vec::new();
+            for (pt, lim) in [(1i64, 2i64), (2i64, 8i64)] {
+                let mut st = conn
+                    .prepare("SELECT id FROM bank.questions WHERE part = ?1 ORDER BY RANDOM() LIMIT ?2")
                     .map_err(|e| e.to_string())?;
-                let rq: Vec<String> = sq
-                    .query_map([&pid], |r| r.get(0))
+                let rows: Vec<String> = st
+                    .query_map(params![pt, lim], |r| r.get(0))
                     .map_err(|e| e.to_string())?
                     .filter_map(|r| r.ok())
                     .collect();
-                ids.extend(rq);
+                ids.extend(rows);
             }
-        }
-        {
-            let mut sp7 = conn
-                .prepare("SELECT id FROM bank.passages WHERE part = 7 ORDER BY RANDOM()")
-                .map_err(|e| e.to_string())?;
-            let p7_ids: Vec<String> = sp7
-                .query_map([], |r| r.get(0))
-                .map_err(|e| e.to_string())?
-                .filter_map(|r| r.ok())
-                .collect();
-            let mut p7_cnt = 0usize;
-            for pid in p7_ids {
-                let mut sq = conn
-                    .prepare("SELECT id FROM bank.questions WHERE passage_id = ?1 ORDER BY q_no ASC")
+            for (pt, pass_lim) in [(3i64, 3i64), (4i64, 2i64)] {
+                let mut sp = conn
+                    .prepare("SELECT id FROM bank.passages WHERE part = ?1 ORDER BY RANDOM() LIMIT ?2")
                     .map_err(|e| e.to_string())?;
-                let rq: Vec<String> = sq
-                    .query_map([&pid], |r| r.get(0))
+                let pids: Vec<String> = sp
+                    .query_map(params![pt, pass_lim], |r| r.get(0))
                     .map_err(|e| e.to_string())?
                     .filter_map(|r| r.ok())
                     .collect();
-                p7_cnt += rq.len();
-                ids.extend(rq);
-                if p7_cnt >= 18 {
-                    break;
+                for pid in pids {
+                    let mut sq = conn
+                        .prepare("SELECT id FROM bank.questions WHERE passage_id = ?1 ORDER BY q_no ASC")
+                        .map_err(|e| e.to_string())?;
+                    let rq: Vec<String> = sq
+                        .query_map([&pid], |r| r.get(0))
+                        .map_err(|e| e.to_string())?
+                        .filter_map(|r| r.ok())
+                        .collect();
+                    ids.extend(rq);
                 }
             }
+            let cnt = ids.len();
+            (
+                "mock_mini_listening",
+                format!("迷你听力模考 · {} 题 (15 分钟)", cnt),
+                15 * 60 * 1000,
+                ids,
+            )
         }
-        let cnt = ids.len();
-        (
-            "mock_mini",
-            format!("迷你限时模考 · {} 题 (25 分钟)", cnt),
-            25 * 60 * 1000,
-            ids,
-        )
+        _ => {
+            // Mini reading mock: 25 min, ~33 Qs
+            let mut ids: Vec<String> = Vec::new();
+            {
+                let mut s5 = conn
+                    .prepare("SELECT id FROM bank.questions WHERE part = 5 ORDER BY RANDOM() LIMIT 10")
+                    .map_err(|e| e.to_string())?;
+                let r5: Vec<String> = s5
+                    .query_map([], |r| r.get(0))
+                    .map_err(|e| e.to_string())?
+                    .filter_map(|r| r.ok())
+                    .collect();
+                ids.extend(r5);
+            }
+            {
+                let p6_id: Option<String> = conn
+                    .query_row(
+                        "SELECT id FROM bank.passages WHERE part = 6 ORDER BY RANDOM() LIMIT 1",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(|e| e.to_string())?;
+                if let Some(pid) = p6_id {
+                    let mut sq = conn
+                        .prepare("SELECT id FROM bank.questions WHERE passage_id = ?1 ORDER BY q_no ASC")
+                        .map_err(|e| e.to_string())?;
+                    let rq: Vec<String> = sq
+                        .query_map([&pid], |r| r.get(0))
+                        .map_err(|e| e.to_string())?
+                        .filter_map(|r| r.ok())
+                        .collect();
+                    ids.extend(rq);
+                }
+            }
+            {
+                let mut sp7 = conn
+                    .prepare("SELECT id FROM bank.passages WHERE part = 7 ORDER BY RANDOM()")
+                    .map_err(|e| e.to_string())?;
+                let p7_ids: Vec<String> = sp7
+                    .query_map([], |r| r.get(0))
+                    .map_err(|e| e.to_string())?
+                    .filter_map(|r| r.ok())
+                    .collect();
+                let mut p7_cnt = 0usize;
+                for pid in p7_ids {
+                    let mut sq = conn
+                        .prepare("SELECT id FROM bank.questions WHERE passage_id = ?1 ORDER BY q_no ASC")
+                        .map_err(|e| e.to_string())?;
+                    let rq: Vec<String> = sq
+                        .query_map([&pid], |r| r.get(0))
+                        .map_err(|e| e.to_string())?
+                        .filter_map(|r| r.ok())
+                        .collect();
+                    p7_cnt += rq.len();
+                    ids.extend(rq);
+                    if p7_cnt >= 18 {
+                        break;
+                    }
+                }
+            }
+            let cnt = ids.len();
+            (
+                "mock_mini",
+                format!("迷你阅读模考 · {} 题 (25 分钟)", cnt),
+                25 * 60 * 1000,
+                ids,
+            )
+        }
     };
 
     if qids.is_empty() {
@@ -1963,27 +2318,30 @@ pub fn submit_mock_session(
     let today = today_str();
     let now = now_iso();
 
-    let (status, qids_json): (String, String) = conn
+    let (mode, status, qids_json): (String, String, String) = conn
         .query_row(
-            "SELECT status, question_ids_json FROM practice_sessions WHERE id = ?1",
+            "SELECT mode, status, question_ids_json FROM practice_sessions WHERE id = ?1",
             [&session_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .map_err(|e| format!("模考会话不存在: {}", e))?;
 
     if status != "completed" {
         let qids: Vec<String> = serde_json::from_str(&qids_json).unwrap_or_default();
         let mut answered_cnt = 0i64;
-        let mut correct_cnt = 0i64;
+        let mut l_tot = 0i64;
+        let mut l_corr = 0i64;
+        let mut r_tot = 0i64;
+        let mut r_corr = 0i64;
 
         for qid in &qids {
-            let correct_ans: String = conn
+            let (part, correct_ans): (i64, String) = conn
                 .query_row(
-                    "SELECT answer FROM bank.questions WHERE id = ?1",
+                    "SELECT part, answer FROM bank.questions WHERE id = ?1",
                     [qid],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )
-                .unwrap_or_default();
+                .unwrap_or((5, String::new()));
 
             let chosen: Option<String> = conn
                 .query_row(
@@ -2003,8 +2361,16 @@ pub fn submit_mock_session(
             if chosen.is_some() {
                 answered_cnt += 1;
             }
-            if is_correct {
-                correct_cnt += 1;
+            if (1..=4).contains(&part) {
+                l_tot += 1;
+                if is_correct {
+                    l_corr += 1;
+                }
+            } else {
+                r_tot += 1;
+                if is_correct {
+                    r_corr += 1;
+                }
             }
 
             conn.execute(
@@ -2042,7 +2408,16 @@ pub fn submit_mock_session(
             }
         }
 
-        let score_est = estimate_toeic_reading_score(correct_cnt, qids.len() as i64);
+        let score_est = match mode.as_str() {
+            "mock_exam_200" => {
+                estimate_toeic_listening_score(l_corr, l_tot)
+                    + estimate_toeic_reading_score(r_corr, r_tot)
+            }
+            "mock_listening_full" | "mock_mini_listening" => {
+                estimate_toeic_listening_score(l_corr, l_tot)
+            }
+            _ => estimate_toeic_reading_score(r_corr, r_tot),
+        };
         conn.execute(
             "UPDATE practice_sessions SET status = 'completed', remaining_ms = ?1, finished_at = ?2, score_est = ?3 WHERE id = ?4",
             params![remaining_ms.max(0), &now, score_est, &session_id],
@@ -2106,13 +2481,23 @@ fn build_mock_report(conn: &rusqlite::Connection, session_id: &str) -> Result<Mo
 
     let qids: Vec<String> = serde_json::from_str(&qids_json).unwrap_or_default();
     let cfg: serde_json::Value = serde_json::from_str(&cfg_json).unwrap_or_default();
-    let default_dur = if mode == "mock_full" { 75 * 60 * 1000 } else { 25 * 60 * 1000 };
+    let default_dur = match mode.as_str() {
+        "mock_full" => 75 * 60 * 1000,
+        "mock_listening_full" => 45 * 60 * 1000,
+        "mock_exam_200" => 120 * 60 * 1000,
+        "mock_mini_listening" => 15 * 60 * 1000,
+        _ => 25 * 60 * 1000,
+    };
     let duration_ms = cfg.get("duration_ms").and_then(|v| v.as_i64()).unwrap_or(default_dur);
     let elapsed_total_sec = ((duration_ms - remaining_ms.unwrap_or(0)).max(0)) / 1000;
 
     let mut total_q = 0i64;
     let mut answered_q = 0i64;
     let mut correct_q = 0i64;
+    let mut l_tot = 0i64;
+    let mut l_corr = 0i64;
+    let mut r_tot = 0i64;
+    let mut r_corr = 0i64;
 
     // Per-part accumulator: (total, answered, correct, sum_elapsed_ms)
     let mut part_acc: HashMap<i64, (i64, i64, i64, i64)> = HashMap::new();
@@ -2130,6 +2515,11 @@ fn build_mock_report(conn: &rusqlite::Connection, session_id: &str) -> Result<Mo
             .unwrap_or(None);
 
         total_q += 1;
+        if (1..=4).contains(&part) {
+            l_tot += 1;
+        } else {
+            r_tot += 1;
+        }
         let entry = part_acc.entry(part).or_insert((0, 0, 0, 0));
         entry.0 += 1;
         if let Some((chosen, is_corr, el_ms)) = ans {
@@ -2140,13 +2530,26 @@ fn build_mock_report(conn: &rusqlite::Connection, session_id: &str) -> Result<Mo
             if is_corr == 1 {
                 correct_q += 1;
                 entry.2 += 1;
+                if (1..=4).contains(&part) {
+                    l_corr += 1;
+                } else {
+                    r_corr += 1;
+                }
             }
             entry.3 += el_ms;
         }
     }
 
     let mut part_breakdown = Vec::new();
-    for (p, redline) in [(5i64, 25.0_f64), (6i64, 35.0_f64), (7i64, 55.0_f64)] {
+    for (p, redline) in [
+        (1i64, 20.0_f64),
+        (2i64, 18.0_f64),
+        (3i64, 25.0_f64),
+        (4i64, 25.0_f64),
+        (5i64, 25.0_f64),
+        (6i64, 35.0_f64),
+        (7i64, 55.0_f64),
+    ] {
         if let Some((tot, ans, corr, sum_ms)) = part_acc.get(&p) {
             let denom = (*ans).max(1) as f64;
             let avg_sec = ((*sum_ms as f64) / 1000.0) / denom;
@@ -2162,9 +2565,23 @@ fn build_mock_report(conn: &rusqlite::Connection, session_id: &str) -> Result<Mo
         }
     }
 
-    let final_score = score_est.unwrap_or_else(|| estimate_toeic_reading_score(correct_q, total_q));
-    let low = (final_score - 15).max(5);
-    let high = (final_score + 15).min(495);
+    let listening_score_est = if l_tot > 0 {
+        Some(estimate_toeic_listening_score(l_corr, l_tot))
+    } else {
+        None
+    };
+    let reading_score_est = if r_tot > 0 {
+        Some(estimate_toeic_reading_score(r_corr, r_tot))
+    } else {
+        None
+    };
+    let computed_score = listening_score_est.unwrap_or(0) + reading_score_est.unwrap_or(0);
+    let final_score = score_est.unwrap_or(computed_score.max(5));
+    let (low, high) = if listening_score_est.is_some() && reading_score_est.is_some() {
+        ((final_score - 25).max(10), (final_score + 25).min(990))
+    } else {
+        ((final_score - 15).max(5), (final_score + 15).min(495))
+    };
     let accuracy_pct = if total_q > 0 {
         ((correct_q as f64 / total_q as f64) * 100.0).round() as i64
     } else {
@@ -2181,6 +2598,8 @@ fn build_mock_report(conn: &rusqlite::Connection, session_id: &str) -> Result<Mo
         wrong_count: total_q - correct_q,
         accuracy_pct,
         score_est: final_score,
+        listening_score_est,
+        reading_score_est,
         score_range: format!("{} – {}", low, high),
         elapsed_total_sec,
         part_breakdown,
@@ -2314,9 +2733,17 @@ pub fn get_dashboard_stats(db: State<'_, DbState>) -> Result<DashboardStatsDto, 
         daily_14d.push(DailyPointDto { date: d, done, goal });
     }
 
-    // Per-Part stats with speed redlines
+    // Per-Part stats with speed redlines (include Parts 1..4 only when bank contains them)
     let mut part_stats = Vec::new();
-    for (p, redline) in [(5i64, 25.0_f64), (6i64, 35.0_f64), (7i64, 55.0_f64)] {
+    for (p, redline) in [
+        (1i64, 20.0_f64),
+        (2i64, 18.0_f64),
+        (3i64, 25.0_f64),
+        (4i64, 25.0_f64),
+        (5i64, 25.0_f64),
+        (6i64, 35.0_f64),
+        (7i64, 55.0_f64),
+    ] {
         let (tot, ans, corr, avg_ms): (i64, i64, i64, f64) = conn
             .query_row(
                 "
@@ -2333,6 +2760,9 @@ pub fn get_dashboard_stats(db: State<'_, DbState>) -> Result<DashboardStatsDto, 
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .unwrap_or((0, 0, 0, 0.0));
+        if tot == 0 && p <= 4 {
+            continue;
+        }
         let avg_sec = ((avg_ms / 1000.0) * 10.0).round() / 10.0;
         part_stats.push(PartTimingStatDto {
             part: p,
@@ -2410,7 +2840,7 @@ pub fn get_dashboard_stats(db: State<'_, DbState>) -> Result<DashboardStatsDto, 
                     s.score_est, s.started_at, s.finished_at,
                     (SELECT COUNT(*) FROM answers a WHERE a.session_id = s.id AND a.chosen IS NOT NULL) AS ans_cnt
                 FROM practice_sessions s
-                WHERE s.mode IN ('mock_full', 'mock_mini') AND s.status = 'completed'
+                WHERE s.mode LIKE 'mock_%' AND s.status = 'completed'
                 ORDER BY s.finished_at DESC
                 LIMIT 10
                 ",

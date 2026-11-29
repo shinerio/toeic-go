@@ -7,9 +7,13 @@ import type {
   CoreVocabListSummaryDto,
   CoreVocabPageDto,
   DashboardStatsDto,
+  GistBackupResultDto,
+  GistRestoreResultDto,
+  GistStatusDto,
   GuideEntry,
   MockReportDto,
   MockSessionSummaryDto,
+  MockSpec,
   ReminderRuleDto,
   ResourceStatusDto,
   ReviewVocabResult,
@@ -28,15 +32,25 @@ export function pageImageUrl(pageNo: number): string {
   return `http://toeicres.localhost/images/read_page_${pageNo}.png`;
 }
 
+export function resourceImageUrl(fileName: string): string {
+  return `http://toeicres.localhost/images/${encodeURIComponent(fileName)}`;
+}
+
 export const api = {
   getAppOverview: () => invoke<AppOverview>("get_app_overview"),
   listTestsProgress: () => invoke<TestProgress[]>("list_tests_progress"),
   listCategories: () => invoke<CategoryStat[]>("list_categories"),
 
-  startSetSession: (testNo: number, part: number | null, onlyUnattempted: boolean) =>
+  startSetSession: (
+    testNo: number,
+    part: number | null,
+    onlyUnattempted: boolean,
+    section?: "listening" | "reading" | "all" | null
+  ) =>
     invoke<string>("start_set_session", {
       testNo,
       part,
+      section: section ?? null,
       onlyUnattempted,
     }),
 
@@ -130,7 +144,7 @@ export const api = {
 
   // Mock Exam (F2)
   listMockSessions: () => invoke<MockSessionSummaryDto[]>("list_mock_sessions"),
-  startMockSession: (spec: "full" | "mini", testNo?: number | null) =>
+  startMockSession: (spec: MockSpec, testNo?: number | null) =>
     invoke<string>("start_mock_session", { spec, testNo: testNo ?? null }),
   saveMockAnswer: (
     sessionId: string,
@@ -222,7 +236,7 @@ export const api = {
     intervalMinutes: number | null,
     timeHhmm: string | null,
     questionCount: number,
-    targetPart: number | null,
+    targetParts: number[],
     preferWrong: boolean
   ) =>
     invoke<number>("create_reminder", {
@@ -230,7 +244,8 @@ export const api = {
       intervalMinutes,
       timeHhmm,
       questionCount,
-      targetPart,
+      targetPart: targetParts[0] ?? 5,
+      targetParts,
       preferWrong,
     }),
   toggleReminder: (id: number, enabled: boolean) =>
@@ -242,7 +257,17 @@ export const api = {
   handleReminderAction: (action: "start" | "snooze" | "skip") =>
     invoke<void>("handle_reminder_action", { action }),
 
+  getAutostartEnabled: () => invoke<boolean>("get_autostart_enabled"),
+  setAutostartEnabled: (enabled: boolean) =>
+    invoke<boolean>("set_autostart_enabled", { enabled }),
   quitApp: () => invoke<void>("quit_app"),
+
+  // Git / GitHub Gist Auto-Backup
+  getGistBackupStatus: () => invoke<GistStatusDto>("get_gist_backup_status"),
+  testGistConnection: () => invoke<string>("test_gist_connection"),
+  backupToGist: (force = true) =>
+    invoke<GistBackupResultDto>("backup_to_gist", { force }),
+  restoreFromGist: () => invoke<GistRestoreResultDto>("restore_from_gist"),
 
   // Resource Pack (resources.zip import & overwrite)
   getResourceStatus: () => invoke<ResourceStatusDto>("get_resource_status"),

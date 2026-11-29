@@ -1,10 +1,15 @@
 export interface ResourceStatusDto {
   ready: boolean;
+  edition: "full" | "reading" | "none";
+  has_listening: boolean;
   resources_dir: string;
   bank_exists: boolean;
   question_count: number;
+  listening_count: number;
+  reading_count: number;
   guide_count: number;
   image_count: number;
+  audio_count: number;
 }
 
 export interface AppOverview {
@@ -28,6 +33,14 @@ export interface TestProgress {
   total: number;
   done: number;
   correct: number;
+  listening_total: number;
+  listening_done: number;
+  reading_total: number;
+  reading_done: number;
+  part1_done: number;
+  part2_done: number;
+  part3_done: number;
+  part4_done: number;
   part5_done: number;
   part6_done: number;
   part7_done: number;
@@ -57,6 +70,7 @@ export interface PassageDto {
   translation_zh: string;
   vocab: VocabItem[];
   source_pages: number[];
+  image_files: string[];
   image_only: boolean;
 }
 
@@ -91,6 +105,10 @@ export interface QuestionItemDto {
   vocab: VocabItem[];
   category: string;
   source_pages: number[];
+  image_files: string[];
+  audio_id: string | null;
+  audio_url: string | null;
+  audio_duration_ms: number | null;
   user_answer: AnswerRecordDto | null;
   wrong_meta: WrongMetaDto;
 }
@@ -226,12 +244,17 @@ export interface MockReportDto {
   wrong_count: number;
   accuracy_pct: number;
   score_est: number;
+  listening_score_est: number | null;
+  reading_score_est: number | null;
   score_range: string;
   elapsed_total_sec: number;
   part_breakdown: PartTimingStatDto[];
   started_at: string;
   finished_at: string | null;
 }
+
+export type MockSpec = "full" | "mini" | "listening_full" | "mini_listening" | "full_exam";
+export type StudyScope = "all" | "reading_only";
 
 export interface DailyPointDto {
   date: string;
@@ -280,6 +303,7 @@ export interface ReminderRuleDto {
   time_hhmm: string | null;
   question_count: number;
   target_part: number | null;
+  target_parts: number[];
   prefer_wrong: boolean;
   enabled: boolean;
   last_fired_at: string | null;
@@ -290,10 +314,36 @@ export interface ActivePopupPayload {
   reminder_id: number;
   question_count: number;
   target_part: number | null;
+  target_parts: number[];
   prefer_wrong: boolean;
   today_done: number;
   daily_goal: number;
   wrong_ready_count: number;
+}
+
+export interface GistStatusDto {
+  has_token: boolean;
+  gist_id: string;
+  html_url: string;
+  auto_backup: boolean;
+  auto_interval_min: number;
+  last_backup_at: string;
+  last_status: string;
+}
+
+export interface GistBackupResultDto {
+  gist_id: string;
+  html_url: string;
+  backed_up_at: string;
+  skipped_unchanged: boolean;
+  summary: string;
+}
+
+export interface GistRestoreResultDto {
+  gist_id: string;
+  exported_at: string;
+  safety_backup_path: string;
+  summary: string;
 }
 
 export interface UserNoteDto {

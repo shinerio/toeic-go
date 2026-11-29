@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
-import { pageImageUrl } from "../lib/api";
+import { pageImageUrl, resourceImageUrl } from "../lib/api";
 import type { PageImgFilter } from "../lib/types";
 
 interface PageImageViewerProps {
-  pages: number[];
+  pages?: number[];
+  imageFiles?: string[];
   filterMode: PageImgFilter;
   onChangeFilter: (mode: PageImgFilter) => void;
+  /** When true (e.g. Part 1 real-life photos), avoid harsh dark-invert negative effect by default. */
+  isPhoto?: boolean;
 }
 
 const FILTER_LABELS: { id: PageImgFilter; label: string }[] = [
@@ -16,20 +19,45 @@ const FILTER_LABELS: { id: PageImgFilter; label: string }[] = [
 ];
 
 export function PageImageViewer({
-  pages,
+  pages = [],
+  imageFiles = [],
   filterMode,
   onChangeFilter,
+  isPhoto = false,
 }: PageImageViewerProps) {
   const [zoom, setZoom] = useState(100);
+  const [photoFilter, setPhotoFilter] = useState<PageImgFilter>("soft_dim");
+
+  const effectiveFilter = isPhoto ? photoFilter : filterMode;
+  const handleSelectFilter = (m: PageImgFilter) => {
+    if (isPhoto) {
+      setPhotoFilter(m);
+    } else {
+      onChangeFilter(m);
+    }
+  };
 
   const filterClass =
-    filterMode === "dark_invert"
+    effectiveFilter === "dark_invert"
       ? "page-img-dark-invert"
-      : filterMode === "soft_dim"
+      : effectiveFilter === "soft_dim"
         ? "page-img-soft-dim"
         : "page-img-original";
 
-  if (!pages.length) {
+  const items: { key: string; url: string; alt: string }[] =
+    imageFiles.length > 0
+      ? imageFiles.map((f, idx) => ({
+          key: `file-${f}-${idx}`,
+          url: resourceImageUrl(f),
+          alt: isPhoto ? "听力照片" : `配图 ${f}`,
+        }))
+      : pages.map((p) => ({
+          key: `page-${p}`,
+          url: pageImageUrl(p),
+          alt: `PDF 第 ${p} 页`,
+        }));
+
+  if (!items.length) {
     return (
       <div
         style={{ color: "var(--text-muted)" }}
@@ -46,11 +74,11 @@ export function PageImageViewer({
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-2 text-[12px]">
         <div className="flex items-center gap-1 rounded-lg bg-[var(--bg-subtle)] p-0.5">
           {FILTER_LABELS.map((f) => {
-            const active = filterMode === f.id;
+            const active = effectiveFilter === f.id;
             return (
               <button
                 key={f.id}
-                onClick={() => onChangeFilter(f.id)}
+                onClick={() => handleSelectFilter(f.id)}
                 style={{
                   backgroundColor: active ? "var(--bg-elevated)" : "transparent",
                   color: active ? "var(--text-primary)" : "var(--text-secondary)",
@@ -64,9 +92,11 @@ export function PageImageViewer({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <span style={{ color: "var(--text-muted)" }} className="font-mono-num mr-1">
-            P.{pages.join(", ")}
-          </span>
+          {pages.length > 0 && (
+            <span style={{ color: "var(--text-muted)" }} className="font-mono-num mr-1">
+              P.{pages.join(", ")}
+            </span>
+          )}
           <button
             onClick={() => setZoom((z) => Math.max(60, z - 15))}
             className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
@@ -99,9 +129,9 @@ export function PageImageViewer({
       {/* Scrollable page stack */}
       <div className="flex-1 overflow-auto bg-[var(--bg-canvas)] p-4">
         <div className="mx-auto flex flex-col items-center gap-4">
-          {pages.map((p) => (
+          {items.map((it) => (
             <div
-              key={p}
+              key={it.key}
               style={{
                 width: `${zoom}%`,
                 maxWidth: zoom <= 100 ? "100%" : "none",
@@ -109,8 +139,8 @@ export function PageImageViewer({
               className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[#1b1a18] transition-[width] duration-150"
             >
               <img
-                src={pageImageUrl(p)}
-                alt={`PDF 第 ${p} 页`}
+                src={it.url}
+                alt={it.alt}
                 loading="lazy"
                 className={`block w-full select-none ${filterClass}`}
               />

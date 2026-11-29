@@ -17,6 +17,7 @@ import { MarkdownView } from "./MarkdownView";
 interface WordSelectionPopoverProps {
   questionId?: string | null;
   fallbackContext?: string;
+  autoPronounce?: boolean;
   onAdded?: () => void;
 }
 
@@ -67,6 +68,7 @@ function extractContextSentence(sel: Selection, fallback: string): string {
 export function WordSelectionPopover({
   questionId = null,
   fallbackContext = "",
+  autoPronounce = true,
   onAdded,
 }: WordSelectionPopoverProps) {
   const [pop, setPop] = useState<PopState | null>(null);
@@ -84,11 +86,16 @@ export function WordSelectionPopover({
   const [noteError, setNoteError] = useState<string | null>(null);
 
   const aiOpenRef = useRef(false);
+  const autoPronounceRef = useRef(autoPronounce);
   const reqIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     aiOpenRef.current = aiOpen;
   }, [aiOpen]);
+
+  useEffect(() => {
+    autoPronounceRef.current = autoPronounce;
+  }, [autoPronounce]);
 
   const closeAll = useCallback(() => {
     reqIdRef.current = null;
@@ -202,6 +209,14 @@ export function WordSelectionPopover({
         setNoteSaved(false);
         setNoteError(null);
 
+        const maybeAutoSpeak = (w: string) => {
+          if (!autoPronounceRef.current || !w.trim()) return;
+          setSpeakingAccent("us");
+          speakWord(w, "us", () => {
+            setSpeakingAccent((curr) => (curr === "us" ? null : curr));
+          });
+        };
+
         try {
           const info = await api.lookupWord(raw);
           if (!info.word) return;
@@ -214,6 +229,7 @@ export function WordSelectionPopover({
             x,
             y,
           });
+          maybeAutoSpeak(info.word);
         } catch {
           setPop({
             word: raw,
@@ -224,6 +240,7 @@ export function WordSelectionPopover({
             x,
             y,
           });
+          maybeAutoSpeak(raw);
         }
       }, 20);
     };

@@ -139,6 +139,7 @@ impl DbState {
                 time_hhmm TEXT,
                 question_count INTEGER NOT NULL DEFAULT 5,
                 target_part INTEGER DEFAULT 5,
+                target_parts_json TEXT NOT NULL DEFAULT '',
                 prefer_wrong INTEGER NOT NULL DEFAULT 1,
                 enabled INTEGER NOT NULL DEFAULT 1,
                 last_fired_at TEXT,
@@ -220,6 +221,10 @@ impl DbState {
             "ALTER TABLE vocab_book ADD COLUMN phonetic TEXT NOT NULL DEFAULT ''",
             [],
         );
+        let _ = conn.execute(
+            "ALTER TABLE reminders ADD COLUMN target_parts_json TEXT NOT NULL DEFAULT ''",
+            [],
+        );
 
         // Default settings
         conn.execute(
@@ -259,6 +264,71 @@ impl DbState {
         .map_err(|e| e.to_string())?;
         conn.execute(
             "INSERT OR IGNORE INTO settings(key, value) VALUES ('ai_model', '')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('study_scope', 'all')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('audio_autoplay', '1')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('audio_rate', '1.0')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('flashcard_auto_pronounce', '1')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('word_select_auto_pronounce', '1')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('gist_token', '')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('gist_id', '')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('gist_html_url', '')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('gist_auto_backup', '0')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('gist_auto_interval_min', '30')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('gist_last_backup_at', '')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('gist_last_hash', '')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('gist_last_status', '')",
             [],
         )
         .map_err(|e| e.to_string())?;

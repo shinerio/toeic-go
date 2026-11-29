@@ -27,6 +27,7 @@ interface SidebarProps {
   vocabCount: number;
   todayDone: number;
   dailyGoal: number;
+  showListening: boolean;
 }
 
 export function Sidebar({
@@ -40,6 +41,7 @@ export function Sidebar({
   vocabCount,
   todayDone,
   dailyGoal,
+  showListening,
 }: SidebarProps) {
   const navItems: {
     id: NavTab;
@@ -85,7 +87,7 @@ export function Sidebar({
               <div className="leading-tight">
                 <div className="text-[14px] font-semibold tracking-tight">TOEIC Go</div>
                 <div style={{ color: "var(--text-muted)" }} className="text-[11px]">
-                  Reading · v1.0
+                  {showListening ? "Listening + Reading" : "Reading Only"}
                 </div>
               </div>
             </div>

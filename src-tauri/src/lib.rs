@@ -1,4 +1,5 @@
 mod ai;
+mod backup;
 mod commands;
 mod db;
 mod dict;
@@ -55,11 +56,89 @@ fn quit_app(app: tauri::AppHandle) {
     force_clean_quit(&app);
 }
 
+#[cfg(target_os = "windows")]
+const AUTOSTART_REG_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+#[cfg(target_os = "windows")]
+const AUTOSTART_REG_NAME: &str = "TOEICGo";
+
+#[tauri::command]
+fn get_autostart_enabled() -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let output = std::process::Command::new("reg")
+            .args(["query", AUTOSTART_REG_KEY, "/v", AUTOSTART_REG_NAME])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| format!("查询开机自启状态失败: {}", e))?;
+        Ok(output.status.success())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+fn set_autostart_enabled(enabled: bool) -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        if enabled {
+            let exe = std::env::current_exe()
+                .map_err(|e| format!("获取当前程序路径失败: {}", e))?;
+            let exe_str = exe
+                .to_str()
+                .ok_or_else(|| "程序路径包含非法 UTF-8 字符".to_string())?;
+            let cmd_val = format!("\"{}\" --autostart", exe_str);
+            let output = std::process::Command::new("reg")
+                .args([
+                    "add",
+                    AUTOSTART_REG_KEY,
+                    "/v",
+                    AUTOSTART_REG_NAME,
+                    "/t",
+                    "REG_SZ",
+                    "/d",
+                    &cmd_val,
+                    "/f",
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("写入开机自启注册表失败: {}", e))?;
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                return Err(format!("开启开机自启失败: {}", stderr.trim()));
+            }
+            Ok(true)
+        } else {
+            let output = std::process::Command::new("reg")
+                .args(["delete", AUTOSTART_REG_KEY, "/v", AUTOSTART_REG_NAME, "/f"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("移除开机自启注册表失败: {}", e))?;
+            if !output.status.success() && get_autostart_enabled().unwrap_or(false) {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                return Err(format!("关闭开机自启失败: {}", stderr.trim()));
+            }
+            Ok(false)
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = enabled;
+        Err("仅支持 Windows 开机自启".to_string())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app_paths = AppPaths::resolve().expect("初始化便携目录失败");
     let db_state = DbState::init(&app_paths).expect("初始化 SQLite 双库失败");
     let images_dir_for_proto = app_paths.images_dir.clone();
+    let audio_dir_for_proto = app_paths.audio_dir.clone();
 
     tauri::Builder::default()
         .manage(app_paths)
@@ -67,34 +146,125 @@ pub fn run() {
         .manage(ReminderRuntimeState::default())
         .register_uri_scheme_protocol("toeicres", move |_ctx, request| {
             let path = request.uri().path().trim_start_matches('/');
-            // Safely serve any image inside resources/images/ (read_page_*.png, test1_*.png, etc.)
+            // 1. Safely serve images inside resources/images/ with transparent .png/.jpg -> .webp fallback
             if let Some(fname) = path.strip_prefix("images/") {
-                let lower = fname.to_ascii_lowercase();
-                let mime = if lower.ends_with(".png") {
-                    Some("image/png")
-                } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
-                    Some("image/jpeg")
-                } else if lower.ends_with(".webp") {
-                    Some("image/webp")
-                } else {
-                    None
-                };
-                let valid = mime.is_some()
+                let valid_name = !fname.is_empty()
                     && !fname.contains("..")
                     && !fname.contains('/')
                     && !fname.contains('\\');
-                if valid {
-                    let full = images_dir_for_proto.join(fname);
+                if valid_name {
+                    let lower = fname.to_ascii_lowercase();
+                    let mime_for = |name: &str| -> Option<&'static str> {
+                        if name.ends_with(".webp") {
+                            Some("image/webp")
+                        } else if name.ends_with(".png") {
+                            Some("image/png")
+                        } else if name.ends_with(".jpg") || name.ends_with(".jpeg") {
+                            Some("image/jpeg")
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some(primary_mime) = mime_for(&lower) {
+                        let full = images_dir_for_proto.join(fname);
+                        if let Ok(bytes) = fs::read(&full) {
+                            return Response::builder()
+                                .status(StatusCode::OK)
+                                .header(CONTENT_TYPE, primary_mime)
+                                .header("Cache-Control", "public, max-age=86400")
+                                .body(bytes)
+                                .unwrap();
+                        }
+                        // Fallback: slimmed resource packs store book scans & photos as .webp
+                        if !lower.ends_with(".webp") {
+                            if let Some(stem) = std::path::Path::new(fname).file_stem().and_then(|s| s.to_str()) {
+                                let webp_full = images_dir_for_proto.join(format!("{}.webp", stem));
+                                if let Ok(bytes) = fs::read(&webp_full) {
+                                    return Response::builder()
+                                        .status(StatusCode::OK)
+                                        .header(CONTENT_TYPE, "image/webp")
+                                        .header("Cache-Control", "public, max-age=86400")
+                                        .body(bytes)
+                                        .unwrap();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Safely serve listening audio inside resources/audio/ with full HTTP 206 Range support
+            if let Some(fname) = path.strip_prefix("audio/") {
+                let valid_name = !fname.is_empty()
+                    && !fname.contains("..")
+                    && !fname.contains('/')
+                    && !fname.contains('\\');
+                let lower = fname.to_ascii_lowercase();
+                let mime = if lower.ends_with(".ogg") || lower.ends_with(".opus") {
+                    Some("audio/ogg")
+                } else if lower.ends_with(".mp3") {
+                    Some("audio/mpeg")
+                } else if lower.ends_with(".m4a") {
+                    Some("audio/mp4")
+                } else if lower.ends_with(".wav") {
+                    Some("audio/wav")
+                } else {
+                    None
+                };
+                if valid_name && mime.is_some() {
+                    let full = audio_dir_for_proto.join(fname);
                     if let Ok(bytes) = fs::read(&full) {
+                        let total = bytes.len();
+                        let content_type = mime.unwrap();
+                        let range_hdr = request
+                            .headers()
+                            .get("range")
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or("");
+                        if let Some(spec) = range_hdr.strip_prefix("bytes=") {
+                            let first_range = spec.split(',').next().unwrap_or("").trim();
+                            let mut parts = first_range.splitn(2, '-');
+                            let start_str = parts.next().unwrap_or("").trim();
+                            let end_str = parts.next().unwrap_or("").trim();
+                            if total > 0 {
+                                let (start, end) = if start_str.is_empty() {
+                                    let suffix: usize = end_str.parse().unwrap_or(0);
+                                    (total.saturating_sub(suffix), total - 1)
+                                } else {
+                                    let s: usize = start_str.parse().unwrap_or(0);
+                                    let e: usize = if end_str.is_empty() {
+                                        total - 1
+                                    } else {
+                                        end_str.parse::<usize>().unwrap_or(total - 1).min(total - 1)
+                                    };
+                                    (s, e)
+                                };
+                                if start <= end && end < total {
+                                    let slice = bytes[start..=end].to_vec();
+                                    return Response::builder()
+                                        .status(StatusCode::PARTIAL_CONTENT)
+                                        .header(CONTENT_TYPE, content_type)
+                                        .header("Accept-Ranges", "bytes")
+                                        .header("Content-Range", format!("bytes {}-{}/{}", start, end, total))
+                                        .header("Content-Length", slice.len().to_string())
+                                        .header("Cache-Control", "public, max-age=86400")
+                                        .body(slice)
+                                        .unwrap();
+                                }
+                            }
+                        }
                         return Response::builder()
                             .status(StatusCode::OK)
-                            .header(CONTENT_TYPE, mime.unwrap())
+                            .header(CONTENT_TYPE, content_type)
+                            .header("Accept-Ranges", "bytes")
+                            .header("Content-Length", total.to_string())
                             .header("Cache-Control", "public, max-age=86400")
                             .body(bytes)
                             .unwrap();
                     }
                 }
             }
+
             Response::builder()
                 .status(StatusCode::NOT_FOUND)
                 .header(CONTENT_TYPE, "text/plain")
@@ -119,7 +289,7 @@ pub fn run() {
                         let db = app.state::<DbState>();
                         let sid_res = {
                             let Ok(conn) = db.conn.lock() else { return };
-                            commands::create_reminder_session(&conn, 5, Some(5), true, None)
+                            commands::create_reminder_session(&conn, 5, &[5], true, None)
                         };
                         show_main_window(app);
                         if let Ok(sid) = sid_res {
@@ -147,8 +317,36 @@ pub fn run() {
             }
             let _tray = builder.build(app)?;
 
-            // Spawn Rust-side reminder scheduler
+            // If launched via Windows auto-start (--autostart), start silently in tray when close_to_tray is enabled
+            let is_autostart = std::env::args().any(|a| a == "--autostart");
+            if is_autostart {
+                let close_to_tray = {
+                    let db = app.state::<DbState>();
+                    db.conn
+                        .lock()
+                        .ok()
+                        .and_then(|conn| {
+                            conn.query_row(
+                                "SELECT value FROM settings WHERE key = 'close_to_tray'",
+                                [],
+                                |r| r.get::<_, String>(0),
+                            )
+                            .ok()
+                        })
+                        .map(|v| v == "1")
+                        .unwrap_or(true)
+                };
+                if close_to_tray {
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.hide();
+                    }
+                    reminder::on_enter_tray(app.handle());
+                }
+            }
+
+            // Spawn Rust-side reminder & auto-backup schedulers
             reminder::spawn_scheduler(app.handle().clone());
+            backup::spawn_auto_backup_scheduler(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -186,6 +384,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             quit_app,
+            get_autostart_enabled,
+            set_autostart_enabled,
             resources::get_resource_status,
             resources::pick_resources_zip,
             resources::import_resources_zip,
@@ -240,6 +440,10 @@ pub fn run() {
             reminder::get_active_reminder_popup,
             reminder::test_reminder_popup,
             reminder::handle_reminder_action,
+            backup::get_gist_backup_status,
+            backup::test_gist_connection,
+            backup::backup_to_gist,
+            backup::restore_from_gist,
         ])
         .run(tauri::generate_context!())
         .expect("运行 TOEIC Go 失败");

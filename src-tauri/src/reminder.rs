@@ -26,6 +26,34 @@ fn parse_iso(s: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").ok()
 }
 
+fn sanitize_parts(parts: &[i64]) -> Vec<i64> {
+    let mut clean: Vec<i64> = parts.iter().copied().filter(|p| (1..=7).contains(p)).collect();
+    clean.sort_unstable();
+    clean.dedup();
+    if clean.is_empty() {
+        clean.push(5);
+    }
+    clean
+}
+
+fn parse_target_parts(parts_json: &str, legacy_part: Option<i64>) -> Vec<i64> {
+    if !parts_json.trim().is_empty() {
+        if let Ok(parsed) = serde_json::from_str::<Vec<i64>>(parts_json) {
+            let valid: Vec<i64> = parsed
+                .into_iter()
+                .filter(|p| (1..=7).contains(p))
+                .collect();
+            if !valid.is_empty() {
+                return sanitize_parts(&valid);
+            }
+        }
+    }
+    match legacy_part {
+        Some(p) if (1..=7).contains(&p) => vec![p],
+        _ => vec![5],
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ReminderRuleDto {
     pub id: i64,
@@ -34,6 +62,7 @@ pub struct ReminderRuleDto {
     pub time_hhmm: Option<String>,
     pub question_count: i64,
     pub target_part: Option<i64>,
+    pub target_parts: Vec<i64>,
     pub prefer_wrong: bool,
     pub enabled: bool,
     pub last_fired_at: Option<String>,
@@ -45,6 +74,7 @@ pub struct ActivePopupPayload {
     pub reminder_id: i64,
     pub question_count: i64,
     pub target_part: Option<i64>,
+    pub target_parts: Vec<i64>,
     pub prefer_wrong: bool,
     pub today_done: i64,
     pub daily_goal: i64,
@@ -81,22 +111,26 @@ pub fn list_reminders(db: State<'_, DbState>) -> Result<Vec<ReminderRuleDto>, St
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
         .prepare(
-            "SELECT id, type, interval_minutes, time_hhmm, question_count, target_part, prefer_wrong, enabled, last_fired_at, snooze_until FROM reminders ORDER BY id ASC",
+            "SELECT id, type, interval_minutes, time_hhmm, question_count, target_part, target_parts_json, prefer_wrong, enabled, last_fired_at, snooze_until FROM reminders ORDER BY id ASC",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |r| {
+            let legacy_part: Option<i64> = r.get(5)?;
+            let parts_json: String = r.get::<_, Option<String>>(6)?.unwrap_or_default();
+            let target_parts = parse_target_parts(&parts_json, legacy_part);
             Ok(ReminderRuleDto {
                 id: r.get(0)?,
                 r#type: r.get(1)?,
                 interval_minutes: r.get(2)?,
                 time_hhmm: r.get(3)?,
                 question_count: r.get(4)?,
-                target_part: r.get(5)?,
-                prefer_wrong: r.get::<_, i64>(6)? == 1,
-                enabled: r.get::<_, i64>(7)? == 1,
-                last_fired_at: r.get(8)?,
-                snooze_until: r.get(9)?,
+                target_part: target_parts.first().copied(),
+                target_parts,
+                prefer_wrong: r.get::<_, i64>(7)? == 1,
+                enabled: r.get::<_, i64>(8)? == 1,
+                last_fired_at: r.get(9)?,
+                snooze_until: r.get(10)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -115,11 +149,18 @@ pub fn create_reminder(
     time_hhmm: Option<String>,
     question_count: i64,
     target_part: Option<i64>,
+    target_parts: Option<Vec<i64>>,
     prefer_wrong: bool,
 ) -> Result<i64, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let now = now_iso();
     let count = question_count.clamp(1, 30);
+    let parts = match target_parts {
+        Some(tp) if !tp.is_empty() => sanitize_parts(&tp),
+        _ => sanitize_parts(&target_part.map(|p| vec![p]).unwrap_or_else(|| vec![5])),
+    };
+    let primary_part = parts.first().copied();
+    let parts_json = serde_json::to_string(&parts).map_err(|e| e.to_string())?;
     // For interval rules, set last_fired_at = now so it waits the first full interval instead of firing immediately
     let init_last = if rule_type == "interval" {
         Some(now.clone())
@@ -128,15 +169,16 @@ pub fn create_reminder(
     };
     conn.execute(
         "
-        INSERT INTO reminders (type, interval_minutes, time_hhmm, question_count, target_part, prefer_wrong, enabled, last_fired_at, created_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?8)
+        INSERT INTO reminders (type, interval_minutes, time_hhmm, question_count, target_part, target_parts_json, prefer_wrong, enabled, last_fired_at, created_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9)
         ",
         params![
             rule_type,
             interval_minutes.map(|m| m.clamp(1, 720)),
             time_hhmm,
             count,
-            target_part,
+            primary_part,
+            parts_json,
             if prefer_wrong { 1 } else { 0 },
             init_last,
             now
@@ -186,7 +228,22 @@ pub async fn test_reminder_popup(
 ) -> Result<(), String> {
     let payload = {
         let conn = db.conn.lock().map_err(|e| e.to_string())?;
-        build_popup_payload(&conn, 0, 5, Some(5), true)
+        // Preview the first enabled rule if one exists so users can test their multi-part rule directly
+        let preview = conn
+            .query_row(
+                "SELECT question_count, target_part, target_parts_json, prefer_wrong FROM reminders WHERE enabled = 1 ORDER BY id ASC LIMIT 1",
+                [],
+                |r| {
+                    let q_cnt: i64 = r.get(0)?;
+                    let legacy: Option<i64> = r.get(1)?;
+                    let parts_json: String = r.get::<_, Option<String>>(2)?.unwrap_or_default();
+                    let pref: bool = r.get::<_, i64>(3)? == 1;
+                    Ok((q_cnt, parse_target_parts(&parts_json, legacy), pref))
+                },
+            )
+            .ok();
+        let (q_cnt, parts, pref) = preview.unwrap_or((5, vec![5], true));
+        build_popup_payload(&conn, 0, q_cnt, parts, pref)
     };
     show_popup_window(&app, &rt, payload)
 }
@@ -246,7 +303,7 @@ pub async fn handle_reminder_action(
                 commands::create_reminder_session(
                     &conn,
                     p.question_count as usize,
-                    p.target_part,
+                    &p.target_parts,
                     p.prefer_wrong,
                     if p.reminder_id > 0 { Some(p.reminder_id) } else { None },
                 )?
@@ -279,9 +336,10 @@ fn build_popup_payload(
     conn: &rusqlite::Connection,
     reminder_id: i64,
     question_count: i64,
-    target_part: Option<i64>,
+    target_parts: Vec<i64>,
     prefer_wrong: bool,
 ) -> ActivePopupPayload {
+    let parts = sanitize_parts(&target_parts);
     let today = today_str();
     let daily_goal: i64 = conn
         .query_row(
@@ -310,7 +368,8 @@ fn build_popup_payload(
     ActivePopupPayload {
         reminder_id,
         question_count,
-        target_part,
+        target_part: parts.first().copied(),
+        target_parts: parts,
         prefer_wrong,
         today_done,
         daily_goal,
@@ -467,24 +526,27 @@ fn check_and_fire(app: &AppHandle) {
 
         // Load enabled rules
         let mut stmt = match conn.prepare(
-            "SELECT id, type, interval_minutes, time_hhmm, question_count, target_part, prefer_wrong, last_fired_at, snooze_until FROM reminders WHERE enabled = 1 ORDER BY id ASC",
+            "SELECT id, type, interval_minutes, time_hhmm, question_count, target_part, target_parts_json, prefer_wrong, last_fired_at, snooze_until FROM reminders WHERE enabled = 1 ORDER BY id ASC",
         ) {
             Ok(s) => s,
             Err(_) => return,
         };
 
-        let rules: Vec<(i64, String, Option<i64>, Option<String>, i64, Option<i64>, bool, Option<String>, Option<String>)> = stmt
+        let rules: Vec<(i64, String, Option<i64>, Option<String>, i64, Vec<i64>, bool, Option<String>, Option<String>)> = stmt
             .query_map([], |r| {
+                let legacy_part: Option<i64> = r.get(5)?;
+                let parts_json: String = r.get::<_, Option<String>>(6)?.unwrap_or_default();
+                let target_parts = parse_target_parts(&parts_json, legacy_part);
                 Ok((
                     r.get(0)?,
                     r.get(1)?,
                     r.get(2)?,
                     r.get(3)?,
                     r.get(4)?,
-                    r.get(5)?,
-                    r.get::<_, i64>(6)? == 1,
-                    r.get(7)?,
+                    target_parts,
+                    r.get::<_, i64>(7)? == 1,
                     r.get(8)?,
+                    r.get(9)?,
                 ))
             })
             .ok()
@@ -493,13 +555,13 @@ fn check_and_fire(app: &AppHandle) {
             .filter_map(|r| r.ok())
             .collect();
 
-        let mut matched: Vec<(i64, i64, Option<i64>, bool)> = Vec::new();
-        for (id, rtype, interval_m, time_hhmm, q_count, target_part, prefer_wrong, last_fired, snooze_until) in rules {
+        let mut matched: Vec<(i64, i64, Vec<i64>, bool)> = Vec::new();
+        for (id, rtype, interval_m, time_hhmm, q_count, target_parts, prefer_wrong, last_fired, snooze_until) in rules {
             // Check snooze first
             if let Some(ref snooze_s) = snooze_until {
                 if let Some(snooze_dt) = parse_iso(snooze_s) {
                     if now_dt >= snooze_dt {
-                        matched.push((id, q_count, target_part, prefer_wrong));
+                        matched.push((id, q_count, target_parts, prefer_wrong));
                     }
                     continue;
                 }
@@ -522,7 +584,7 @@ fn check_and_fire(app: &AppHandle) {
             };
 
             if due {
-                matched.push((id, q_count, target_part, prefer_wrong));
+                matched.push((id, q_count, target_parts, prefer_wrong));
             }
         }
 
@@ -538,12 +600,12 @@ fn check_and_fire(app: &AppHandle) {
             );
         }
 
-        let (id, q_count, target_part, prefer_wrong) = matched[0];
+        let (id, q_count, target_parts, prefer_wrong) = matched.remove(0);
         Some(build_popup_payload(
             &conn,
             id,
             q_count,
-            target_part,
+            target_parts,
             prefer_wrong,
         ))
     };

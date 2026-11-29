@@ -3,16 +3,19 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Award,
   CheckCircle2,
   Clock,
+  Headphones,
   Play,
   RotateCcw,
   Zap,
 } from "lucide-react";
 import { api } from "../lib/api";
-import type { MockReportDto, MockSessionSummaryDto } from "../lib/types";
+import type { MockReportDto, MockSessionSummaryDto, MockSpec, TestProgress } from "../lib/types";
 
 interface MockExamPageProps {
+  showListening: boolean;
   initialReport: MockReportDto | null;
   onClearInitialReport: () => void;
   onOpenMockRunner: (sessionId: string) => void;
@@ -26,16 +29,17 @@ function formatDuration(sec: number): string {
 }
 
 export function MockExamPage({
+  showListening,
   initialReport,
   onClearInitialReport,
   onOpenMockRunner,
   onOpenReviewSession,
 }: MockExamPageProps) {
   const [sessions, setSessions] = useState<MockSessionSummaryDto[]>([]);
-  const [availableTests, setAvailableTests] = useState<number[]>(
-    Array.from({ length: 10 }, (_, i) => i + 1)
-  );
-  const [selectedTest, setSelectedTest] = useState(1);
+  const [allTests, setAllTests] = useState<TestProgress[]>([]);
+  const [selectedReadTest, setSelectedReadTest] = useState(1);
+  const [selectedListenTest, setSelectedListenTest] = useState(1);
+  const [selectedComboTest, setSelectedComboTest] = useState(1);
   const [report, setReport] = useState<MockReportDto | null>(initialReport);
   const [busy, setBusy] = useState(false);
 
@@ -45,9 +49,7 @@ export function MockExamPage({
       api.listTestsProgress(),
     ]);
     setSessions(list);
-    if (tests.length > 0) {
-      setAvailableTests(tests.map((t) => t.test_no));
-    }
+    setAllTests(tests);
   }, []);
 
   useEffect(() => {
@@ -58,10 +60,16 @@ export function MockExamPage({
     if (initialReport) setReport(initialReport);
   }, [initialReport]);
 
-  const handleStart = async (spec: "full" | "mini") => {
+  const readingTests = allTests.filter((t) => t.reading_total >= 50).map((t) => t.test_no);
+  const listeningTests = allTests.filter((t) => t.listening_total >= 50).map((t) => t.test_no);
+  const comboTests = allTests
+    .filter((t) => t.listening_total >= 50 && t.reading_total >= 50)
+    .map((t) => t.test_no);
+
+  const handleStart = async (spec: MockSpec, testNo?: number | null) => {
     setBusy(true);
     try {
-      const sid = await api.startMockSession(spec, spec === "full" ? selectedTest : null);
+      const sid = await api.startMockSession(spec, testNo ?? null);
       onOpenMockRunner(sid);
     } finally {
       setBusy(false);
@@ -87,6 +95,16 @@ export function MockExamPage({
 
   // ---------- Diagnostic Report View ----------
   if (report) {
+    const isCombo =
+      report.listening_score_est !== null && report.reading_score_est !== null;
+    const isListenOnly =
+      report.listening_score_est !== null && report.reading_score_est === null;
+    const scoreTitle = isCombo
+      ? "托业总预估分 (10–990)"
+      : isListenOnly
+        ? "听力预估分 (5–495)"
+        : "阅读预估分 (5–495)";
+
     return (
       <div className="h-full overflow-y-auto px-8 py-7">
         <div className="mx-auto max-w-4xl space-y-6">
@@ -121,10 +139,12 @@ export function MockExamPage({
             <div className="text-[12.5px] text-[var(--text-secondary)]">{report.title}</div>
             <div className="mt-4 grid grid-cols-4 gap-4">
               <div>
-                <div className="text-[12px] text-[var(--text-muted)]">阅读预估分 (5–495)</div>
+                <div className="text-[12px] text-[var(--text-muted)]">{scoreTitle}</div>
                 <div className="font-mono-num mt-1 text-3xl font-bold">{report.score_est}</div>
                 <div className="font-mono-num text-[11.5px] text-[var(--text-secondary)]">
-                  参考区间 {report.score_range}
+                  {isCombo
+                    ? `听力 ${report.listening_score_est} + 阅读 ${report.reading_score_est}`
+                    : `参考区间 ${report.score_range}`}
                 </div>
               </div>
               <div>
@@ -159,13 +179,11 @@ export function MockExamPage({
 
           {/* Time Redline Diagnosis */}
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-[15px] font-semibold">分 Part 正确率与单题耗时红线诊断</h3>
-                <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-                  TOEIC 75 分钟阅读节奏红线：Part 5 ≤ 25s · Part 6 ≤ 35s · Part 7 ≤ 55s
-                </p>
-              </div>
+            <div>
+              <h3 className="text-[15px] font-semibold">分 Part 正确率与单题耗时诊断</h3>
+              <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
+                参考节奏红线：P1 ≤ 20s · P2 ≤ 18s · P3/P4 ≤ 25s · P5 ≤ 25s · P6 ≤ 35s · P7 ≤ 55s
+              </p>
             </div>
 
             <div className="mt-4 space-y-3">
@@ -272,14 +290,114 @@ export function MockExamPage({
           </div>
         )}
 
-        {/* Two Spec Cards */}
+        {/* Listening + Full 200-Q Exam Cards (only shown when Listening pack is active) */}
+        {showListening && listeningTests.length > 0 && (
+          <div className="grid grid-cols-2 gap-4">
+            {/* 45 min Full Listening Mock */}
+            <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+              <div>
+                <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
+                  <Headphones size={14} />
+                  <span>45 分钟 · 100 题标准听力考场</span>
+                </div>
+                <h2 className="mt-2 text-[17px] font-semibold">全真听力模考</h2>
+                <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                  完整模拟 Part 1 (6题) + Part 2 (25题) + Part 3 (39题) + Part 4 (30题)，考中严格隐藏原文，交卷出 5–495 听力估分。
+                </p>
+                <div className="mt-4">
+                  <div className="mb-1.5 text-[12px] text-[var(--text-muted)]">
+                    选择听力套卷（共 {listeningTests.length} 套）：
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {listeningTests.map((n) => (
+                      <button
+                        key={n}
+                        onClick={() => setSelectedListenTest(n)}
+                        style={{
+                          backgroundColor:
+                            selectedListenTest === n ? "var(--accent-bg)" : "var(--bg-subtle)",
+                          color:
+                            selectedListenTest === n
+                              ? "var(--accent-fg)"
+                              : "var(--text-secondary)",
+                        }}
+                        className="font-mono-num rounded-lg py-1.5 text-[12px] font-medium"
+                      >
+                        T{String(n).padStart(2, "0")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                disabled={busy}
+                onClick={() => void handleStart("listening_full", selectedListenTest)}
+                style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-[13.5px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                <Headphones size={14} />
+                <span>开始 Test {String(selectedListenTest).padStart(2, "0")} 听力模考</span>
+              </button>
+            </div>
+
+            {/* 120 min Full 200-Q TOEIC Exam */}
+            <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+              <div>
+                <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
+                  <Award size={14} />
+                  <span>120 分钟 · 200 题听读全真联考</span>
+                </div>
+                <h2 className="mt-2 text-[17px] font-semibold">听读全真联考 (990 分制)</h2>
+                <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                  按正式托业考试流程依次完成 100 道听力 + 100 道阅读，交卷分别换算听力分 + 阅读分 = 10–990 托业总预估分。
+                </p>
+                <div className="mt-4">
+                  <div className="mb-1.5 text-[12px] text-[var(--text-muted)]">
+                    选择完整听读套卷（Test 01–10）：
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {comboTests.map((n) => (
+                      <button
+                        key={n}
+                        onClick={() => setSelectedComboTest(n)}
+                        style={{
+                          backgroundColor:
+                            selectedComboTest === n ? "var(--accent-bg)" : "var(--bg-subtle)",
+                          color:
+                            selectedComboTest === n
+                              ? "var(--accent-fg)"
+                              : "var(--text-secondary)",
+                        }}
+                        className="font-mono-num rounded-lg py-1.5 text-[12px] font-medium"
+                      >
+                        T{String(n).padStart(2, "0")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                disabled={busy || comboTests.length === 0}
+                onClick={() => void handleStart("full_exam", selectedComboTest)}
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] py-2.5 text-[13.5px] font-semibold transition-colors hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)] disabled:opacity-50"
+              >
+                <Award size={14} />
+                <span>开始 Test {String(selectedComboTest).padStart(2, "0")} 200 题联考</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Reading Full + Mini Spec Cards */}
         <div className="grid grid-cols-2 gap-4">
-          {/* Full Mock */}
+          {/* Full Reading Mock */}
           <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
             <div>
               <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
                 <Clock size={14} />
-                <span>75 分钟 · 100 题标准考场</span>
+                <span>75 分钟 · 100 题标准阅读考场</span>
               </div>
               <h2 className="mt-2 text-[17px] font-semibold">全真阅读模考</h2>
               <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
@@ -288,17 +406,18 @@ export function MockExamPage({
 
               <div className="mt-4">
                 <div className="mb-1.5 text-[12px] text-[var(--text-muted)]">
-                  选择试卷（共 {availableTests.length} 套：T01–10 经典真题 · T11–14 全真四套 · T15–24 全真模拟）：
+                  选择阅读试卷（共 {readingTests.length} 套）：
                 </div>
                 <div className="grid max-h-36 grid-cols-6 gap-1.5 overflow-y-auto pr-1">
-                  {availableTests.map((n) => (
+                  {readingTests.map((n) => (
                     <button
                       key={n}
-                      onClick={() => setSelectedTest(n)}
+                      onClick={() => setSelectedReadTest(n)}
                       style={{
                         backgroundColor:
-                          selectedTest === n ? "var(--accent-bg)" : "var(--bg-subtle)",
-                        color: selectedTest === n ? "var(--accent-fg)" : "var(--text-secondary)",
+                          selectedReadTest === n ? "var(--accent-bg)" : "var(--bg-subtle)",
+                        color:
+                          selectedReadTest === n ? "var(--accent-fg)" : "var(--text-secondary)",
                       }}
                       className="font-mono-num rounded-lg py-1.5 text-[12px] font-medium"
                     >
@@ -311,12 +430,12 @@ export function MockExamPage({
 
             <button
               disabled={busy}
-              onClick={() => void handleStart("full")}
+              onClick={() => void handleStart("full", selectedReadTest)}
               style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-[13.5px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               <Play size={14} />
-              <span>开始 Test {String(selectedTest).padStart(2, "0")} 全真模考</span>
+              <span>开始 Test {String(selectedReadTest).padStart(2, "0")} 阅读模考</span>
             </button>
           </div>
 
@@ -325,27 +444,41 @@ export function MockExamPage({
             <div>
               <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
                 <Zap size={14} />
-                <span>25 分钟 · 约 33 题按比例抽卷</span>
+                <span>碎片整块时间 · 按真题比例随机抽卷</span>
               </div>
               <h2 className="mt-2 text-[17px] font-semibold">迷你限时模考</h2>
               <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                专为工作日晚上设计的 1/3 缩微考场（Part 5 10 题 + Part 6 1 篇 + Part 7 约 19 题），同样出 5–495 估分与各 Part 单题耗时红线。
+                {showListening
+                  ? "支持 15 分钟迷你听力（25 题：P1–4 全覆盖）与 25 分钟迷你阅读（约 33 题），均输出 5–495 估分与错题复盘。"
+                  : "专为工作日晚上设计的 1/3 缩微考场（Part 5 10 题 + Part 6 1 篇 + Part 7 约 19 题），同样出 5–495 估分与各 Part 单题耗时红线。"}
               </p>
               <ul className="mt-4 space-y-1.5 text-[12.5px] text-[var(--text-secondary)]">
-                <li>• 25 分钟无负担跑完一轮带压节奏训练</li>
+                <li>• 15–25 分钟无负担跑完一轮带压节奏训练</li>
                 <li>• 交卷自动同步全部错题至错题库</li>
                 <li>• 支持一键进入本卷错题逐题精讲</li>
               </ul>
             </div>
 
-            <button
-              disabled={busy}
-              onClick={() => void handleStart("mini")}
-              className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] py-2.5 text-[13.5px] font-semibold transition-colors hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)] disabled:opacity-50"
-            >
-              <Zap size={14} />
-              <span>开始 25 分钟迷你模考</span>
-            </button>
+            <div className={`mt-5 grid gap-2 ${showListening ? "grid-cols-2" : "grid-cols-1"}`}>
+              {showListening && (
+                <button
+                  disabled={busy}
+                  onClick={() => void handleStart("mini_listening")}
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] py-2.5 text-[13px] font-semibold transition-colors hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)] disabled:opacity-50"
+                >
+                  <Headphones size={14} />
+                  <span>15 分钟迷你听力</span>
+                </button>
+              )}
+              <button
+                disabled={busy}
+                onClick={() => void handleStart("mini")}
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] py-2.5 text-[13px] font-semibold transition-colors hover:bg-[var(--accent-bg)] hover:text-[var(--accent-fg)] disabled:opacity-50"
+              >
+                <Zap size={14} />
+                <span>25 分钟迷你阅读</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -368,7 +501,8 @@ export function MockExamPage({
                   <div className="flex items-center gap-4">
                     <div className="text-right">
                       <div className="font-mono-num text-[17px] font-bold">
-                        {m.score_est ?? "-"} <span className="text-[11px] font-normal text-[var(--text-muted)]">分</span>
+                        {m.score_est ?? "-"}{" "}
+                        <span className="text-[11px] font-normal text-[var(--text-muted)]">分</span>
                       </div>
                     </div>
                     <button

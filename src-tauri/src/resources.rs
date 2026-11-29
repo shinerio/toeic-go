@@ -107,11 +107,16 @@ fn open_native_zip_dialog(hwnd_owner: isize) -> Option<String> {
 #[derive(Serialize, Clone)]
 pub struct ResourceStatusDto {
     pub ready: bool,
+    pub edition: String, // "full" | "reading" | "none"
+    pub has_listening: bool,
     pub resources_dir: String,
     pub bank_exists: bool,
     pub question_count: i64,
+    pub listening_count: i64,
+    pub reading_count: i64,
     pub guide_count: i64,
     pub image_count: i64,
+    pub audio_count: i64,
 }
 
 fn count_files_with_ext(dir: &Path, exts: &[&str]) -> i64 {
@@ -136,28 +141,46 @@ fn count_files_with_ext(dir: &Path, exts: &[&str]) -> i64 {
 
 fn build_status(paths: &AppPaths, db: &DbState) -> ResourceStatusDto {
     let ready = db.is_bank_ready() && paths.bank_db.exists();
-    let question_count = if ready {
+    let (question_count, listening_count, reading_count) = if ready {
         db.conn
             .lock()
             .ok()
             .and_then(|conn| {
-                conn.query_row("SELECT COUNT(*) FROM bank.questions", [], |r| r.get(0))
-                    .ok()
+                conn.query_row(
+                    "SELECT COUNT(*), COALESCE(SUM(CASE WHEN part IN (1,2,3,4) THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN part IN (5,6,7) THEN 1 ELSE 0 END), 0) FROM bank.questions",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .ok()
             })
-            .unwrap_or(0)
+            .unwrap_or((0, 0, 0))
     } else {
-        0
+        (0, 0, 0)
     };
     let guide_count = count_files_with_ext(&paths.guides_dir, &["md"]);
     let image_count = count_files_with_ext(&paths.images_dir, &["png", "jpg", "jpeg", "webp"]);
+    let audio_count = count_files_with_ext(&paths.audio_dir, &["ogg", "opus", "mp3", "m4a", "wav"]);
+    let has_listening = ready && listening_count > 0 && audio_count > 0;
+    let edition = if !ready {
+        "none".to_string()
+    } else if has_listening {
+        "full".to_string()
+    } else {
+        "reading".to_string()
+    };
 
     ResourceStatusDto {
         ready,
+        edition,
+        has_listening,
         resources_dir: paths.resources_dir.display().to_string(),
         bank_exists: paths.bank_db.exists(),
         question_count,
+        listening_count,
+        reading_count,
         guide_count,
         image_count,
+        audio_count,
     }
 }
 

@@ -137,7 +137,11 @@ export function StatsPage({
         </div>
 
         {/* Per-Part Accuracy & Speed Redline */}
-        <div className="grid grid-cols-3 gap-3.5">
+        <div
+          className={
+            stats.part_stats.length > 3 ? "grid grid-cols-4 gap-3.5" : "grid grid-cols-3 gap-3.5"
+          }
+        >
           {stats.part_stats.map((p) => {
             const acc = p.answered > 0 ? Math.round((p.correct / p.answered) * 100) : 0;
             return (

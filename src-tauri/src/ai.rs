@@ -200,7 +200,12 @@ pub async fn ai_explain_stream(
             .unwrap_or(0);
 
         let opts: HashMap<String, String> = serde_json::from_str(&opts_json).unwrap_or_default();
-        let opts_formatted = ["A", "B", "C", "D"]
+        let opt_keys: &[&str] = if part == 2 {
+            &["A", "B", "C"]
+        } else {
+            &["A", "B", "C", "D"]
+        };
+        let opts_formatted = opt_keys
             .iter()
             .map(|k| format!("({}) {}", k, opts.get(*k).cloned().unwrap_or_default()))
             .collect::<Vec<_>>()
@@ -211,38 +216,71 @@ pub async fn ai_explain_stream(
             .filter(|s| !s.is_empty())
             .unwrap_or("未作答");
 
+        let is_listening = (1..=4).contains(&part);
         let passage_snippet: String = if passage_text.is_empty() {
             String::new()
         } else {
+            let hdr = if is_listening {
+                "【听力对话/独白原文】"
+            } else {
+                "【所属文章节选】"
+            };
             format!(
-                "\n【所属文章节选】\n{}\n",
+                "\n{}\n{}\n",
+                hdr,
                 passage_text.chars().take(1800).collect::<String>()
             )
         };
 
-        let sys = format!(
-            "你是精准高效的 TOEIC 阅读私教。原书已提供全文中文翻译，请**不要重复整段翻译原文**。\n\
-            用简洁中文输出，重点包含：\n\
-            1. **秒杀线索**：指出定位正确答案的最快语法/语境抓手；\n\
-            2. **错项排雷**：如果学生选错，直接拆解他所选干扰项的陷阱，并简析其余干扰项；\n\
-            3. **1 条可迁移规律**：提炼 1 条下次遇到同类题直接能用的短规则。\n\n\
-            【题目信息】Part {} | 考点：{} | 历史错次：{}\n\
-            {}\
-            【题干】{}\n\
-            【选项】\n{}\n\
-            【正确答案】{}\n\
-            【学生作答】{}\n\
-            【原书解析】{}",
-            part,
-            cat,
-            wrong_count,
-            passage_snippet,
-            if stem.is_empty() { "(Part 6 篇章填空)" } else { &stem },
-            opts_formatted,
-            answer,
-            chosen_desc,
-            expl.chars().take(600).collect::<String>()
-        );
+        let sys = if is_listening {
+            format!(
+                "你是精准高效的 TOEIC 听力私教。请不要机械重复整篇中文翻译。\n\
+                用简洁中文输出，重点包含：\n\
+                1. **听音定位线索**：指出音频原文中决定答案的关键词、同义替换或语气转折；\n\
+                2. **干扰项排雷**：拆解学生错选项为何是陷阱（如原词重现/近音混淆/答非所问/时态错位），并简析其余干扰项；\n\
+                3. **1 条可迁移听音规律**：提炼 1 条实战听题抓手。\n\n\
+                【题目信息】Part {} (听力) | 考点：{} | 历史错次：{}\n\
+                {}\
+                【题干/问句原文】{}\n\
+                【选项原文】\n{}\n\
+                【正确答案】{}\n\
+                【学生作答】{}\n\
+                【原书补充】{}",
+                part,
+                cat,
+                wrong_count,
+                passage_snippet,
+                if stem.is_empty() { "(Part 1 照片描述)" } else { &stem },
+                opts_formatted,
+                answer,
+                chosen_desc,
+                expl.chars().take(600).collect::<String>()
+            )
+        } else {
+            format!(
+                "你是精准高效的 TOEIC 阅读私教。原书已提供全文中文翻译，请**不要重复整段翻译原文**。\n\
+                用简洁中文输出，重点包含：\n\
+                1. **秒杀线索**：指出定位正确答案的最快语法/语境抓手；\n\
+                2. **错项排雷**：如果学生选错，直接拆解他所选干扰项的陷阱，并简析其余干扰项；\n\
+                3. **1 条可迁移规律**：提炼 1 条下次遇到同类题直接能用的短规则。\n\n\
+                【题目信息】Part {} | 考点：{} | 历史错次：{}\n\
+                {}\
+                【题干】{}\n\
+                【选项】\n{}\n\
+                【正确答案】{}\n\
+                【学生作答】{}\n\
+                【原书解析】{}",
+                part,
+                cat,
+                wrong_count,
+                passage_snippet,
+                if stem.is_empty() { "(Part 6 篇章填空)" } else { &stem },
+                opts_formatted,
+                answer,
+                chosen_desc,
+                expl.chars().take(600).collect::<String>()
+            )
+        };
 
         let mut stmt = conn
             .prepare("SELECT role, content FROM ai_notes WHERE question_id = ?1 ORDER BY id ASC LIMIT 12")

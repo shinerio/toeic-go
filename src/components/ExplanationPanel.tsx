@@ -156,31 +156,33 @@ export function ExplanationPanel({
       {question.translation_zh && (
         <div>
           <div className="mb-1 text-[11.5px] font-medium text-[var(--text-muted)]">
-            题干译文
+            {question.part <= 4 ? "中文译文对照" : "题干译文"}
           </div>
-          <p className="text-[14px] leading-relaxed text-[var(--text-secondary)]">
+          <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-[var(--text-secondary)]">
             {question.translation_zh}
           </p>
         </div>
       )}
 
       {/* Explanation */}
-      <div>
-        <div className="mb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
-          考点剖析
+      {question.explanation_md && (
+        <div>
+          <div className="mb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
+            {question.part <= 4 ? "延伸表达与解析" : "考点剖析"}
+          </div>
+          <MarkdownView content={question.explanation_md} compact />
         </div>
-        <MarkdownView content={question.explanation_md} compact />
-      </div>
+      )}
 
-      {/* Passage Chinese translation for Part 6/7 */}
+      {/* Passage Chinese translation for Part 3/4/6/7 */}
       {showPassageTranslation && question.passage?.translation_zh && (
         <details className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
           <summary className="cursor-pointer text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-            展开全文中文参考译文
+            {question.part <= 4 ? "展开听力对话/独白中文对照" : "展开全文中文参考译文"}
           </summary>
-          <p className="mt-2.5 whitespace-pre-wrap text-[13.5px] leading-7 text-[var(--text-secondary)]">
-            {question.passage.translation_zh}
-          </p>
+          <div className="mt-2.5 text-[13.5px] leading-7 text-[var(--text-secondary)]">
+            <MarkdownView content={question.passage.translation_zh} compact />
+          </div>
         </details>
       )}
 

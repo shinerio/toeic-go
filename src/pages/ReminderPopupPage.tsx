@@ -26,7 +26,18 @@ export function ReminderPopupPage() {
   const pct = Math.min(100, Math.round((done / goal) * 100));
   const preferWrong = payload?.prefer_wrong ?? true;
   const qCount = payload?.question_count ?? 5;
-  const partLabel = payload?.target_part ? `Part ${payload.target_part}` : "综合";
+  const parts =
+    payload?.target_parts && payload.target_parts.length > 0
+      ? payload.target_parts
+      : payload?.target_part
+        ? [payload.target_part]
+        : [];
+  const partLabel =
+    parts.length > 1
+      ? `Part ${parts.join("+")} 混合`
+      : parts.length === 1
+        ? `Part ${parts[0]}`
+        : "综合";
 
   const trigger = (action: "start" | "snooze" | "skip") => {
     void api.handleReminderAction(action);
