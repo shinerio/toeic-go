@@ -154,6 +154,8 @@ export interface GuideEntry {
   file: string;
   title: string;
   group?: string;
+  progress: number;
+  completed: boolean;
 }
 
 export interface CoreVocabListSummaryDto {

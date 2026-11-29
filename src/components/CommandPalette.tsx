@@ -157,7 +157,7 @@ export function CommandPalette({
       { tab: "notes", label: "前往：我的笔记", kw: "notes 笔记 markdown", icon: StickyNote },
       { tab: "mock", label: "前往：全真与迷你模考", kw: "mock 模考 考试 联考", icon: Clock },
       { tab: "stats", label: "前往：统计看板与弱项诊断", kw: "stats 统计 看板 数据", icon: BarChart3 },
-      { tab: "guides", label: "前往：速查手册（24 篇）", kw: "guides 手册 语法 攻略", icon: BookOpen },
+      { tab: "guides", label: "前往：速查手册", kw: "guides 手册 语法 攻略", icon: BookOpen },
       { tab: "settings", label: "前往：设置、提醒、AI 与云备份", kw: "settings 设置 提醒 ai gist 备份", icon: Settings },
     ];
     for (const n of navs) {

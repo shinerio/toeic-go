@@ -207,6 +207,13 @@ impl DbState {
                 updated_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS guide_progress (
+                file TEXT PRIMARY KEY,
+                progress REAL NOT NULL DEFAULT 0.0,
+                completed INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_answers_question ON answers(question_id);
             CREATE INDEX IF NOT EXISTS idx_answers_session ON answers(session_id);
             CREATE INDEX IF NOT EXISTS idx_wrong_book_mastered ON wrong_book(mastered, last_wrong_at);

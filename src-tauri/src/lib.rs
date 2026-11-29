@@ -402,6 +402,8 @@ pub fn run() {
             commands::toggle_wrong_mastered,
             commands::list_guides,
             commands::read_guide,
+            commands::save_guide_progress,
+            commands::set_guide_read_status,
             commands::get_settings,
             commands::set_setting,
             commands::lookup_word,

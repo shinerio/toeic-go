@@ -177,6 +177,14 @@ struct SettingRow {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
+struct GuideProgressRow {
+    file: String,
+    progress: f64,
+    completed: i64,
+    updated_at: String,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
 struct BackupPayloadData {
     practice_sessions: Vec<SessionRow>,
     answers: Vec<AnswerRow>,
@@ -188,6 +196,8 @@ struct BackupPayloadData {
     daily_stats: Vec<DailyStatRow>,
     reminders: Vec<ReminderRow>,
     settings: Vec<SettingRow>,
+    #[serde(default)]
+    guide_progress: Vec<GuideProgressRow>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -465,6 +475,25 @@ fn export_snapshot_data(conn: &rusqlite::Connection) -> Result<BackupPayloadData
         rows
     };
 
+    let guide_progress = {
+        let mut stmt = conn
+            .prepare("SELECT file, progress, completed, updated_at FROM guide_progress ORDER BY file ASC")
+            .map_err(|e| e.to_string())?;
+        let rows: Vec<GuideProgressRow> = stmt
+            .query_map([], |r| {
+                Ok(GuideProgressRow {
+                    file: r.get(0)?,
+                    progress: r.get(1)?,
+                    completed: r.get(2)?,
+                    updated_at: r.get(3)?,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .filter_map(|r| r.ok())
+            .collect();
+        rows
+    };
+
     Ok(BackupPayloadData {
         practice_sessions,
         answers,
@@ -476,6 +505,7 @@ fn export_snapshot_data(conn: &rusqlite::Connection) -> Result<BackupPayloadData
         daily_stats,
         reminders,
         settings,
+        guide_progress,
     })
 }
 
@@ -945,6 +975,7 @@ pub async fn restore_from_gist(
         DELETE FROM ai_notes;
         DELETE FROM daily_stats;
         DELETE FROM reminders;
+        DELETE FROM guide_progress;
         ",
     )
     .map_err(|e| format!("清理旧表失败: {}", e))?;
@@ -1067,6 +1098,14 @@ pub async fn restore_from_gist(
             params![ds.date, ds.questions_done, ds.goal],
         )
         .map_err(|e| format!("恢复打卡统计失败: {}", e))?;
+    }
+
+    for gp in &snapshot.data.guide_progress {
+        tx.execute(
+            "INSERT OR REPLACE INTO guide_progress (file, progress, completed, updated_at) VALUES (?1, ?2, ?3, ?4)",
+            params![gp.file, gp.progress, gp.completed, gp.updated_at],
+        )
+        .map_err(|e| format!("恢复速查手册阅读进度失败: {}", e))?;
     }
 
     for r in &snapshot.data.reminders {

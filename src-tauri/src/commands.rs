@@ -177,6 +177,10 @@ pub struct GuideEntry {
     pub title: String,
     #[serde(default)]
     pub group: String,
+    #[serde(default)]
+    pub progress: f64,
+    #[serde(default)]
+    pub completed: bool,
 }
 
 fn get_daily_goal(conn: &rusqlite::Connection) -> i64 {
@@ -1236,25 +1240,117 @@ pub fn toggle_wrong_mastered(
     Ok(())
 }
 
+fn validate_guide_filename(file: &str) -> Result<(), String> {
+    if file.is_empty()
+        || file.contains("..")
+        || file.contains('/')
+        || file.contains('\\')
+        || !file.ends_with(".md")
+    {
+        return Err("非法手册文件名".to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
-pub fn list_guides(paths: State<'_, AppPaths>) -> Result<Vec<GuideEntry>, String> {
+pub fn list_guides(
+    paths: State<'_, AppPaths>,
+    db: State<'_, DbState>,
+) -> Result<Vec<GuideEntry>, String> {
     let manifest = paths.guides_dir.join("manifest.json");
     if !manifest.exists() {
         return Ok(vec![]);
     }
     let raw = fs::read_to_string(&manifest).map_err(|e| e.to_string())?;
-    let list: Vec<GuideEntry> = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let mut list: Vec<GuideEntry> = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    let mut progress_map: HashMap<String, (f64, bool)> = HashMap::new();
+    if let Ok(mut stmt) = conn.prepare("SELECT file, progress, completed FROM guide_progress") {
+        if let Ok(rows) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, f64>(1)?,
+                r.get::<_, i64>(2)? != 0,
+            ))
+        }) {
+            for (f, p, c) in rows.flatten() {
+                progress_map.insert(f, (p.clamp(0.0, 1.0), c));
+            }
+        }
+    }
+
+    for entry in &mut list {
+        if let Some(&(p, c)) = progress_map.get(&entry.file) {
+            entry.progress = p;
+            entry.completed = c;
+        }
+    }
+
     Ok(list)
 }
 
 #[tauri::command]
 pub fn read_guide(paths: State<'_, AppPaths>, file: String) -> Result<String, String> {
-    // Prevent path traversal
-    if file.contains("..") || file.contains('/') || file.contains('\\') || !file.ends_with(".md") {
-        return Err("非法手册文件名".to_string());
-    }
+    validate_guide_filename(&file)?;
     let target = paths.guides_dir.join(&file);
     fs::read_to_string(&target).map_err(|e| format!("读取速查手册失败: {}", e))
+}
+
+#[tauri::command]
+pub fn save_guide_progress(
+    db: State<'_, DbState>,
+    file: String,
+    progress: f64,
+    completed: bool,
+) -> Result<(), String> {
+    validate_guide_filename(&file)?;
+    let clamped = if progress.is_finite() {
+        progress.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let done_flag: i64 = if completed { 1 } else { 0 };
+    let now = now_iso();
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT INTO guide_progress (file, progress, completed, updated_at)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(file) DO UPDATE SET
+           progress = excluded.progress,
+           completed = MAX(guide_progress.completed, excluded.completed),
+           updated_at = excluded.updated_at",
+        params![&file, clamped, done_flag, &now],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_guide_read_status(
+    db: State<'_, DbState>,
+    file: String,
+    completed: bool,
+) -> Result<(), String> {
+    validate_guide_filename(&file)?;
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    if completed {
+        let now = now_iso();
+        conn.execute(
+            "INSERT INTO guide_progress (file, progress, completed, updated_at)
+             VALUES (?1, 1.0, 1, ?2)
+             ON CONFLICT(file) DO UPDATE SET
+               progress = 1.0,
+               completed = 1,
+               updated_at = excluded.updated_at",
+            params![&file, &now],
+        )
+        .map_err(|e| e.to_string())?;
+    } else {
+        conn.execute("DELETE FROM guide_progress WHERE file = ?1", params![&file])
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]

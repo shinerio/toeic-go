@@ -111,6 +111,10 @@ export const api = {
 
   listGuides: () => invoke<GuideEntry[]>("list_guides"),
   readGuide: (file: string) => invoke<string>("read_guide", { file }),
+  saveGuideProgress: (file: string, progress: number, completed: boolean) =>
+    invoke<void>("save_guide_progress", { file, progress, completed }),
+  setGuideReadStatus: (file: string, completed: boolean) =>
+    invoke<void>("set_guide_read_status", { file, completed }),
 
   getSettings: () => invoke<Record<string, string>>("get_settings"),
   setSetting: (key: string, value: string) =>
