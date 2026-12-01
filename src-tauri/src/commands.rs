@@ -827,10 +827,25 @@ pub fn get_session_detail(
         let audio_id = row.13;
         let image_files: Vec<String> = serde_json::from_str(&row.14).unwrap_or_default();
         let (audio_url, audio_duration_ms) = match audio_id.as_deref().and_then(|aid| audio_map.get(aid)) {
-            Some((fname, dur_ms)) => (
-                Some(format!("http://toeicres.localhost/audio/{}", fname)),
-                Some(*dur_ms),
-            ),
+            Some((fname, dur_ms)) => {
+                #[cfg(target_os = "macos")]
+                let url = {
+                    let lower = fname.to_ascii_lowercase();
+                    let served_name = if lower.ends_with(".ogg") || lower.ends_with(".opus") {
+                        let stem = std::path::Path::new(fname)
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or(fname);
+                        format!("{}.caf", stem)
+                    } else {
+                        fname.clone()
+                    };
+                    format!("toeicres://localhost/audio/{}", served_name)
+                };
+                #[cfg(not(target_os = "macos"))]
+                let url = format!("http://toeicres.localhost/audio/{}", fname);
+                (Some(url), Some(*dur_ms))
+            }
             None => (None, None),
         };
 
@@ -1264,7 +1279,7 @@ pub fn list_guides(
     paths: State<'_, AppPaths>,
     db: State<'_, DbState>,
 ) -> Result<Vec<GuideEntry>, String> {
-    let manifest = paths.guides_dir.join("manifest.json");
+    let manifest = paths.active_guides_dir().join("manifest.json");
     if !manifest.exists() {
         return Ok(vec![]);
     }
@@ -1300,7 +1315,7 @@ pub fn list_guides(
 #[tauri::command]
 pub fn read_guide(paths: State<'_, AppPaths>, file: String) -> Result<String, String> {
     validate_guide_filename(&file)?;
-    let target = paths.guides_dir.join(&file);
+    let target = paths.active_guides_dir().join(&file);
     fs::read_to_string(&target).map_err(|e| format!("读取速查手册失败: {}", e))
 }
 

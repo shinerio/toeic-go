@@ -1,0 +1,203 @@
+name: Release (Windows & macOS)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v0.3.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  # Tag hosting the shared read-only resource packs (resources-full.zip & resources-reading.zip)
+  RESOURCES_SOURCE_TAG: v0.2.3
+
+jobs:
+  build-windows:
+    name: Build Windows (win64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies & build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Windows portable binary (custom-protocol)
+        run: cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo.toml
+
+      - name: Download shared offline resource packs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path release\.pack_full, release\.pack_reading | Out-Null
+          $baseUrl = "https://github.com/${{ github.repository }}/releases/download/${{ env.RESOURCES_SOURCE_TAG }}"
+          curl.exe -fsSL -o release\resources-full.zip "$baseUrl/resources-full.zip"
+          curl.exe -fsSL -o release\resources-reading.zip "$baseUrl/resources-reading.zip"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::ExtractToDirectory("$PWD\release\resources-full.zip", "$PWD\release\.pack_full")
+          [System.IO.Compression.ZipFile]::ExtractToDirectory("$PWD\release\resources-reading.zip", "$PWD\release\.pack_reading")
+          Remove-Item -Force release\resources-full.zip, release\resources-reading.zip
+
+      - name: Package Windows release archives
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $ver = $tag.TrimStart("v")
+          .\scripts\build_release_zips.ps1 -Version $ver
+
+      - name: Upload Windows & shared resource artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: release/dist/*.zip
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS (${{ matrix.target }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - aarch64-apple-darwin
+          - x86_64-apple-darwin
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable (${{ matrix.target }})
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: macos-${{ matrix.target }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Rust Ogg Opus -> CAF remux tests
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: cargo test --manifest-path src-tauri/Cargo.toml audio_remux
+
+      - name: Download shared offline resource packs
+        run: |
+          mkdir -p release/.pack_full release/.pack_reading
+          BASE_URL="https://github.com/${{ github.repository }}/releases/download/${{ env.RESOURCES_SOURCE_TAG }}"
+          curl -fsSL -o release/resources-full.zip "${BASE_URL}/resources-full.zip"
+          curl -fsSL -o release/resources-reading.zip "${BASE_URL}/resources-reading.zip"
+          /usr/bin/ditto -x -k release/resources-full.zip release/.pack_full
+          /usr/bin/ditto -x -k release/resources-reading.zip release/.pack_reading
+          rm -f release/resources-full.zip release/resources-reading.zip
+
+      - name: Build & package macOS .app and .dmg (app / reading / full)
+        run: |
+          chmod +x scripts/package_macos.sh
+          ./scripts/package_macos.sh --edition app --target "${{ matrix.target }}"
+          ./scripts/package_macos.sh --edition reading --target "${{ matrix.target }}" --skip-build
+          ./scripts/package_macos.sh --edition full --target "${{ matrix.target }}" --skip-build
+
+      - name: Upload macOS DMG artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.target }}
+          path: release/dist/*.dmg
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh release-assets/
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          VER="${TAG#v}"
+          NOTES_FILE="$(mktemp)"
+          cat <<EOF > "$NOTES_FILE"
+          ## TOEIC Go ${TAG} — Windows & macOS 跨平台双端支持
+
+          ### 核心更新
+          - **新增 macOS 原生客户端（Apple Silicon \`arm64\` & Intel \`x64\`）**：与 Windows 复用同一套核心代码与离线素材包，完整支持刷题、听力、全真模考、错题本、生词本、核心词库、个人笔记、AI 流式讲解、速查手册与 GitHub Gist 自动备份。
+          - **macOS 听力 \`.ogg\` (Opus) 零重编码原生播放**：Rust 后端协议层内置纯 Rust Ogg Opus → Apple Core Audio Format (\`.caf\`) 无损封装与缓存，无需重做素材包，Windows / macOS 共用同一份 \`resources-full.zip\`。
+          - **macOS 原生桌面体验**：
+            - 原生 Overlay 红黄绿交通灯标题栏，前端自动适配 \`⌘ + K\` / \`⌘ + S\` 快捷键提示；
+            - 内置原生应用菜单（修复 WKWebView 输入框 \`⌘C / ⌘V / ⌘A / ⌘Z\` 及 \`⌘Q\` 安全刷盘退出）；
+            - 顶部菜单栏托盘与 Dock 点击重开支持、LaunchAgent 开机自启、原生文件选择器与 \`ditto\` 素材包导入；
+            - 用户数据默认存放在 \`~/Library/Application Support/TOEIC Go/data/user.db\`（支持 \`TOEIC_GO_HOME\` 覆盖），覆盖更新 \`.app\` 无损保留个人学习数据。
+          - **跨平台提醒小窗定位优化**：改用显示器 \`work_area()\` 定位右下角微任务弹窗，自动避让 Windows 任务栏与 macOS Dock。
+
+          ### 下载说明
+          | 平台 | 文件名 | 说明 |
+          | :--- | :--- | :--- |
+          | **Windows** | \`toeic-go-v${VER}-win64-full.zip\` | 听读全科开箱即用便携版（Part 1–7） |
+          | **Windows** | \`toeic-go-v${VER}-win64-reading.zip\` | 仅阅读轻量便携版（Part 5–7，零音频） |
+          | **Windows** | \`toeic-go-v${VER}-win64.zip\` | 纯主程序升级包（覆盖旧版 exe，保留 \`resources/\` 与 \`data/\`） |
+          | **macOS (Apple Silicon)** | \`toeic-go-v${VER}-macos-arm64-full.dmg\` | M1–M4 芯片听读全科开箱即用版 |
+          | **macOS (Apple Silicon)** | \`toeic-go-v${VER}-macos-arm64-reading.dmg\` | M1–M4 芯片仅阅读轻量版 |
+          | **macOS (Apple Silicon)** | \`toeic-go-v${VER}-macos-arm64.dmg\` | M1–M4 芯片纯客户端（老用户升级或自行导入 \`resources-*.zip\`） |
+          | **macOS (Intel)** | \`toeic-go-v${VER}-macos-x64-*.dmg\` | Intel Mac 版（含 \`full\` / \`reading\` / 纯客户端） |
+          | **双端通用素材** | \`resources-full.zip\` / \`resources-reading.zip\` | 独立离线素材包，Windows / macOS 均可在软件内直接拖入导入 |
+
+          > **macOS 首次打开提示说明**：开源免费分发未使用付费 Apple 开发者证书公证，首次启动若系统提示「已损坏」或「无法验证开发者」，在终端执行一次：
+          > \`\`\`bash
+          > xattr -cr "/Applications/TOEIC Go.app"
+          > \`\`\`
+          > 即可正常打开。
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --title "${TAG} - 新增 macOS 原生客户端（Windows & macOS 双端支持）" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "${TAG} - 新增 macOS 原生客户端（Windows & macOS 双端支持）" \
+              --notes-file "$NOTES_FILE"
+          fi

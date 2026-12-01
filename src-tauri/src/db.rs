@@ -27,8 +27,9 @@ impl DbState {
         Self::migrate(&conn)?;
 
         let mut attached = false;
-        if paths.bank_db.exists() {
-            if let Some(bank_path_str) = paths.bank_db.to_str() {
+        let active_bank_db = paths.active_bank_db();
+        if active_bank_db.exists() {
+            if let Some(bank_path_str) = active_bank_db.to_str() {
                 if conn.execute("ATTACH DATABASE ?1 AS bank", [bank_path_str]).is_ok() {
                     let valid = conn
                         .query_row("SELECT COUNT(*) FROM bank.questions", [], |r| {

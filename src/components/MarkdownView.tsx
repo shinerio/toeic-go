@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AlertCircle, AlertTriangle, Info, Lightbulb, ShieldAlert, X } from "lucide-react";
+import { TOEICRES_BASE } from "../lib/platform";
 
 interface MarkdownViewProps {
   content: string;
@@ -56,7 +57,7 @@ function resolveLocalImageSrc(src?: string): string {
   // Rewrite `images/foo.png` or `TOEIC_精读解析包/images/foo.png` to our custom disk protocol
   const m = src.match(/(?:^|\/)images\/([^/?#]+\.(?:png|jpg|jpeg|webp))$/i);
   if (m) {
-    return `http://toeicres.localhost/images/${m[1]}`;
+    return `${TOEICRES_BASE}/images/${m[1]}`;
   }
   return src;
 }

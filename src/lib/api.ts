@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { TOEICRES_BASE } from "./platform";
 import type {
   ActivePopupPayload,
   AiNoteDto,
@@ -29,12 +30,11 @@ import type {
 } from "./types";
 
 export function pageImageUrl(pageNo: number): string {
-  // Tauri 2 on Windows WebView2 serves custom scheme `toeicres` at `http://toeicres.localhost/...`
-  return `http://toeicres.localhost/images/read_page_${pageNo}.png`;
+  return `${TOEICRES_BASE}/images/read_page_${pageNo}.png`;
 }
 
 export function resourceImageUrl(fileName: string): string {
-  return `http://toeicres.localhost/images/${encodeURIComponent(fileName)}`;
+  return `${TOEICRES_BASE}/images/${encodeURIComponent(fileName)}`;
 }
 
 export const api = {

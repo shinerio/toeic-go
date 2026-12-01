@@ -413,17 +413,16 @@ pub fn show_popup_window(
     .build()
     .map_err(|e| format!("创建提醒小窗失败: {}", e))?;
 
-    // Position at bottom-right of primary monitor
+    // Position at bottom-right of primary monitor work area (automatically clears Windows taskbar & macOS Dock/menu bar)
     if let Ok(Some(monitor)) = win.primary_monitor() {
         let scale = monitor.scale_factor();
-        let m_size = monitor.size();
-        let m_pos = monitor.position();
+        let work = monitor.work_area();
         let pw = (width * scale) as i32;
         let ph = (height * scale) as i32;
         let margin_x = (20.0 * scale) as i32;
-        let margin_y = (64.0 * scale) as i32; // clear Windows taskbar
-        let x = m_pos.x + (m_size.width as i32) - pw - margin_x;
-        let y = m_pos.y + (m_size.height as i32) - ph - margin_y;
+        let margin_y = (20.0 * scale) as i32;
+        let x = work.position.x + (work.size.width as i32) - pw - margin_x;
+        let y = work.position.y + (work.size.height as i32) - ph - margin_y;
         let _ = win.set_position(PhysicalPosition::new(x, y));
     }
 

@@ -3,7 +3,9 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
+#[cfg(target_os = "windows")]
+use tauri::Manager;
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -140,7 +142,13 @@ fn count_files_with_ext(dir: &Path, exts: &[&str]) -> i64 {
 }
 
 fn build_status(paths: &AppPaths, db: &DbState) -> ResourceStatusDto {
-    let ready = db.is_bank_ready() && paths.bank_db.exists();
+    let active_res_dir = paths.active_resources_dir();
+    let active_bank_db = paths.active_bank_db();
+    let active_guides_dir = paths.active_guides_dir();
+    let active_images_dir = paths.active_images_dir();
+    let active_audio_dir = paths.active_audio_dir();
+
+    let ready = db.is_bank_ready() && active_bank_db.exists();
     let (question_count, listening_count, reading_count) = if ready {
         db.conn
             .lock()
@@ -157,9 +165,9 @@ fn build_status(paths: &AppPaths, db: &DbState) -> ResourceStatusDto {
     } else {
         (0, 0, 0)
     };
-    let guide_count = count_files_with_ext(&paths.guides_dir, &["md"]);
-    let image_count = count_files_with_ext(&paths.images_dir, &["png", "jpg", "jpeg", "webp"]);
-    let audio_count = count_files_with_ext(&paths.audio_dir, &["ogg", "opus", "mp3", "m4a", "wav"]);
+    let guide_count = count_files_with_ext(&active_guides_dir, &["md"]);
+    let image_count = count_files_with_ext(&active_images_dir, &["png", "jpg", "jpeg", "webp"]);
+    let audio_count = count_files_with_ext(&active_audio_dir, &["ogg", "opus", "mp3", "m4a", "wav", "caf"]);
     let has_listening = ready && listening_count > 0 && audio_count > 0;
     let edition = if !ready {
         "none".to_string()
@@ -173,8 +181,8 @@ fn build_status(paths: &AppPaths, db: &DbState) -> ResourceStatusDto {
         ready,
         edition,
         has_listening,
-        resources_dir: paths.resources_dir.display().to_string(),
-        bank_exists: paths.bank_db.exists(),
+        resources_dir: active_res_dir.display().to_string(),
+        bank_exists: active_bank_db.exists(),
         question_count,
         listening_count,
         reading_count,
@@ -192,6 +200,29 @@ pub fn get_resource_status(
     Ok(build_status(&paths, &db))
 }
 
+#[cfg(target_os = "macos")]
+fn open_native_zip_dialog_macos() -> Result<Option<String>, String> {
+    let script = r#"POSIX path of (choose file with prompt "选择 TOEIC Go 素材包 (resources.zip)" of type {"public.zip-archive", "zip"})"#;
+    let output = Command::new("/usr/bin/osascript")
+        .args(["-e", script])
+        .output()
+        .map_err(|e| format!("无法打开 macOS 文件选择器: {}", e))?;
+    if !output.status.success() {
+        // User clicked Cancel (AppleScript error -128)
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if stderr.contains("-128") || stderr.to_ascii_lowercase().contains("cancel") {
+            return Ok(None);
+        }
+        return Err(format!("文件选择器失败: {}", stderr.trim()));
+    }
+    let chosen = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if chosen.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(chosen))
+    }
+}
+
 #[tauri::command]
 pub async fn pick_resources_zip(app: AppHandle) -> Result<Option<String>, String> {
     #[cfg(target_os = "windows")]
@@ -200,15 +231,20 @@ pub async fn pick_resources_zip(app: AppHandle) -> Result<Option<String>, String
         .and_then(|w| w.hwnd().ok())
         .map(|h| h.0 as isize)
         .unwrap_or(0);
+    #[cfg(not(target_os = "windows"))]
+    let _ = app;
 
     tokio::task::spawn_blocking(move || {
         #[cfg(target_os = "windows")]
         {
             Ok(open_native_zip_dialog(hwnd_owner))
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
         {
-            let _ = app;
+            open_native_zip_dialog_macos()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        {
             Err("当前系统暂不支持原生文件选择器".to_string())
         }
     })
@@ -230,6 +266,9 @@ fn find_extracted_resources_root(staging: &Path) -> Option<PathBuf> {
     if let Ok(entries) = fs::read_dir(staging) {
         for entry in entries.flatten() {
             let p = entry.path();
+            if p.file_name().and_then(|n| n.to_str()) == Some("__MACOSX") {
+                continue;
+            }
             if p.is_dir() {
                 if p.join("bank.db").is_file() {
                     return Some(p);
@@ -288,21 +327,37 @@ pub async fn import_resources_zip(
         fs::create_dir_all(&staging_clone)
             .map_err(|e| format!("创建临时解压目录失败: {}", e))?;
 
-        let script = r#"
+        #[cfg(target_os = "windows")]
+        let output = {
+            let script = r#"
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::ExtractToDirectory($env:TOEIC_ZIP_SRC, $env:TOEIC_ZIP_DST)
 "#;
-        let mut cmd = Command::new("powershell");
-        cmd.args(["-NoProfile", "-NonInteractive", "-Command", script])
-            .env("TOEIC_ZIP_SRC", &src_clone)
-            .env("TOEIC_ZIP_DST", &staging_clone);
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(CREATE_NO_WINDOW);
-
-        let output = cmd
+            Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                .env("TOEIC_ZIP_SRC", &src_clone)
+                .env("TOEIC_ZIP_DST", &staging_clone)
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| format!("解压素材包失败: {}", e))?
+        };
+        #[cfg(target_os = "macos")]
+        let output = Command::new("/usr/bin/ditto")
+            .args(["-x", "-k"])
+            .arg(&src_clone)
+            .arg(&staging_clone)
             .output()
             .map_err(|e| format!("解压素材包失败: {}", e))?;
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        let output = Command::new("unzip")
+            .args(["-o", "-q"])
+            .arg(&src_clone)
+            .arg("-d")
+            .arg(&staging_clone)
+            .output()
+            .map_err(|e| format!("解压素材包失败: {}", e))?;
+
         if !output.status.success() {
             let _ = fs::remove_dir_all(&staging_clone);
             let err = String::from_utf8_lossy(&output.stderr);
@@ -324,8 +379,9 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
     .await
     .map_err(|e| format!("解压任务中断: {}", e))??;
 
-    // 2. Detach existing bank.db so Windows releases file lock before swapping resources/
+    // 2. Detach existing bank.db so OS releases file lock before swapping resources/
     let had_old_bank = db.is_bank_ready();
+    let prev_active_bank = paths.active_bank_db();
     db.detach_bank()?;
 
     // 3. Atomic-like swap with automatic rollback on failure
@@ -336,8 +392,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
     if had_old_dir {
         if let Err(e) = fs::rename(&paths.resources_dir, &backup_dir) {
             let _ = fs::remove_dir_all(&staging_dir);
-            if had_old_bank {
-                let _ = db.attach_bank(&paths.bank_db);
+            if had_old_bank && prev_active_bank.exists() {
+                let _ = db.attach_bank(&prev_active_bank);
             }
             return Err(format!(
                 "无法替换旧素材目录（可能有文件被占用）: {}",
@@ -352,8 +408,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
             let _ = fs::rename(&backup_dir, &paths.resources_dir);
         }
         let _ = fs::remove_dir_all(&staging_dir);
-        if had_old_bank {
-            let _ = db.attach_bank(&paths.bank_db);
+        if had_old_bank && prev_active_bank.exists() {
+            let _ = db.attach_bank(&prev_active_bank);
         }
         return Err(format!("移动新素材目录失败，已回滚旧素材: {}", e));
     }

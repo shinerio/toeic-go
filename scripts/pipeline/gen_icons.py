@@ -84,9 +84,31 @@ def write_ico(path: Path, png_map: dict[int, bytes]) -> None:
     path.write_bytes(header + bytes(entries) + bytes(blobs))
 
 
+def write_icns(path: Path, png_map: dict[int, bytes]) -> None:
+    """Write a macOS .icns container embedding PNG icon payloads (10.7+ standard)."""
+    # Standard PNG-backed Apple ICNS OSType tags
+    tag_map = [
+        (32, b"icp5"),
+        (64, b"icp6"),
+        (128, b"ic07"),
+        (256, b"ic08"),
+        (512, b"ic09"),
+        (1024, b"ic10"),
+    ]
+    body = bytearray()
+    for sz, tag in tag_map:
+        if sz in png_map:
+            data = png_map[sz]
+            body.extend(tag)
+            body.extend(struct.pack(">I", len(data) + 8))
+            body.extend(data)
+    header = b"icns" + struct.pack(">I", len(body) + 8)
+    path.write_bytes(header + bytes(body))
+
+
 def main() -> None:
     pngs = {}
-    for sz in (32, 64, 128, 256):
+    for sz in (32, 64, 128, 256, 512, 1024):
         pngs[sz] = encode_png(sz, make_rgba(sz))
 
     (OUT / "32x32.png").write_bytes(pngs[32])
@@ -94,7 +116,8 @@ def main() -> None:
     (OUT / "128x128@2x.png").write_bytes(pngs[256])
     (OUT / "icon.png").write_bytes(pngs[256])
     write_ico(OUT / "icon.ico", {32: pngs[32], 64: pngs[64], 128: pngs[128], 256: pngs[256]})
-    print("Generated icons in", OUT)
+    write_icns(OUT / "icon.icns", pngs)
+    print("Generated icons (PNG + ICO + ICNS) in", OUT)
 
 
 if __name__ == "__main__":

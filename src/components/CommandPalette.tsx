@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MOD_KEY_LABEL } from "../lib/platform";
 import {
   BarChart3,
   Bell,
@@ -411,7 +412,7 @@ export function CommandPalette({
               <span className="kbd-cap mr-1">Enter</span>执行
             </span>
           </div>
-          <span>随时按 Ctrl + K 唤出命令面板</span>
+          <span>随时按 {MOD_KEY_LABEL} + K 唤出命令面板</span>
         </div>
       </div>
     </div>

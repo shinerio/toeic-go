@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { OS_NAME, TRAY_NAME } from "../lib/platform";
 import {
   Bell,
   Check,
@@ -215,7 +216,7 @@ export function SettingsPage({
   const handleToggleCloseToTray = async (next: boolean) => {
     setCloseToTray(next);
     await api.setSetting("close_to_tray", next ? "1" : "0");
-    toast.info(next ? "已开启关闭窗口最小化到托盘" : "关闭窗口将直接退出程序");
+    toast.info(next ? `已开启关闭窗口最小化到${TRAY_NAME}` : "关闭窗口将直接退出程序");
   };
 
   const handleToggleAutostart = async (next: boolean) => {
@@ -224,7 +225,7 @@ export function SettingsPage({
     try {
       const actual = await api.setAutostartEnabled(next);
       setAutostartEnabled(actual);
-      toast.success(actual ? "已开启 Windows 开机自启" : "已关闭开机自启");
+      toast.success(actual ? `已开启 ${OS_NAME} 开机自启` : "已关闭开机自启");
     } catch (e) {
       toast.error(String(e));
     } finally {
@@ -472,7 +473,7 @@ export function SettingsPage({
                     定时促学提醒与开机自启
                   </h2>
                   <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-                    最小化至系统托盘后，按规则在屏幕右下角弹出微任务卡片
+                    最小化至{TRAY_NAME}后，按规则在屏幕右下角弹出微任务卡片
                   </p>
                 </div>
                 <button
@@ -490,7 +491,7 @@ export function SettingsPage({
                   <div>
                     <div className="text-[13.5px] font-medium">开机自动启动</div>
                     <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
-                      随 Windows 登录启动；配合「最小化到托盘」开机后静默驻留后台
+                      随 {OS_NAME} 登录启动；配合「最小化到{TRAY_NAME}」开机后静默驻留后台
                     </div>
                   </div>
                   <ToggleSwitch
@@ -503,15 +504,15 @@ export function SettingsPage({
 
                 <div className="flex items-center justify-between gap-4 px-4 py-3.5">
                   <div>
-                    <div className="text-[13.5px] font-medium">关闭主窗口时最小化到系统托盘</div>
+                    <div className="text-[13.5px] font-medium">关闭主窗口时最小化到{TRAY_NAME}</div>
                     <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
-                      主窗口打开（含刷题/模考中）自动静默，仅在托盘或最小化态触发提醒
+                      主窗口打开（含刷题/模考中）自动静默，仅在后台驻留或最小化态触发提醒
                     </div>
                   </div>
                   <ToggleSwitch
                     checked={closeToTray}
                     onChange={(v) => void handleToggleCloseToTray(v)}
-                    label="关闭主窗口时最小化到系统托盘"
+                    label={`关闭主窗口时最小化到${TRAY_NAME}`}
                   />
                 </div>
 

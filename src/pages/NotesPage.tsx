@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { MarkdownView } from "../components/MarkdownView";
 import { api } from "../lib/api";
+import { MOD_KEY_LABEL } from "../lib/platform";
 import type { UserNoteDto } from "../lib/types";
 
 const NOTE_CATEGORIES = ["全部", "AI 精讲", "刷题笔记", "语法总结", "词汇搭配", "模考复盘"];
@@ -303,7 +304,7 @@ export function NotesPage() {
                   color: dirty ? "var(--accent-fg)" : "var(--text-secondary)",
                 }}
                 className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] font-semibold"
-                title="快捷键 Ctrl+S"
+                title={`快捷键 ${MOD_KEY_LABEL}+S`}
               >
                 <Save size={13} />
                 <span>{saveToast ?? (dirty ? "保存" : "已保存")}</span>
@@ -328,7 +329,7 @@ export function NotesPage() {
                   setContent(e.target.value);
                   setDirty(true);
                 }}
-                placeholder="支持 Markdown 语法（标题、加粗、列表、表格、> [!IMPORTANT] 重点卡片）… 按 Ctrl+S 保存"
+                placeholder={`支持 Markdown 语法（标题、加粗、列表、表格、> [!IMPORTANT] 重点卡片）… 按 ${MOD_KEY_LABEL}+S 保存`}
                 className={`glass-reading h-full resize-none p-6 font-mono text-[13.5px] leading-[1.8] text-[var(--text-primary)] outline-none ${
                   viewMode === "split"
                     ? "w-1/2 border-r border-[var(--border-subtle)]"

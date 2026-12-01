@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Search, Square, X } from "lucide-react";
+import { isMac, MOD_KEY_LABEL } from "../lib/platform";
 
 interface TitleBarProps {
   contextLabel?: string;
@@ -80,7 +81,9 @@ export function TitleBar({
       style={{
         borderBottom: "1px solid var(--border-subtle)",
       }}
-      className="glass-chrome flex h-9 shrink-0 select-none items-center justify-between pl-3 pr-0"
+      className={`glass-chrome flex shrink-0 select-none items-center justify-between ${
+        isMac ? "h-[38px] pl-[78px] pr-3" : "h-9 pl-3 pr-0"
+      }`}
     >
       {/* Left app monogram + context */}
       <div
@@ -121,42 +124,46 @@ export function TitleBar({
             <span>快速跳转套卷、功能或备份…</span>
           </span>
           <span className="font-mono-num shrink-0 rounded bg-[var(--bg-subtle)] px-1 py-0.5 text-[10px] leading-none text-[var(--text-muted)]">
-            Ctrl K
+            {MOD_KEY_LABEL} K
           </span>
         </button>
       )}
 
-      {/* Right Windows window controls */}
-      <div className="flex h-full items-center">
-        <button
-          type="button"
-          onClick={handleMinimize}
-          title="最小化"
-          className="flex h-full w-11 items-center justify-center text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-        >
-          <Minus size={13} strokeWidth={1.7} />
-        </button>
-        <button
-          type="button"
-          onClick={handleToggleMaximize}
-          title={maximized ? "还原" : "最大化"}
-          className="flex h-full w-11 items-center justify-center text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-        >
-          {maximized ? (
-            <Copy size={11.5} strokeWidth={1.7} />
-          ) : (
-            <Square size={11} strokeWidth={1.7} />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={handleClose}
-          title="关闭（若已开启托盘则隐藏至右下角）"
-          className="flex h-full w-11 items-center justify-center text-[var(--text-secondary)] transition-colors hover:bg-[#dc2626] hover:text-white"
-        >
-          <X size={14} strokeWidth={1.7} />
-        </button>
-      </div>
+      {/* Right window controls: Windows renders custom buttons; macOS uses native Overlay traffic lights on left */}
+      {isMac ? (
+        <div data-tauri-drag-region className="h-full w-16 shrink-0" />
+      ) : (
+        <div className="flex h-full items-center">
+          <button
+            type="button"
+            onClick={handleMinimize}
+            title="最小化"
+            className="flex h-full w-11 items-center justify-center text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+          >
+            <Minus size={13} strokeWidth={1.7} />
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleMaximize}
+            title={maximized ? "还原" : "最大化"}
+            className="flex h-full w-11 items-center justify-center text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+          >
+            {maximized ? (
+              <Copy size={11.5} strokeWidth={1.7} />
+            ) : (
+              <Square size={11} strokeWidth={1.7} />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handleClose}
+            title="关闭（若已开启托盘则隐藏至右下角）"
+            className="flex h-full w-11 items-center justify-center text-[var(--text-secondary)] transition-colors hover:bg-[#dc2626] hover:text-white"
+          >
+            <X size={14} strokeWidth={1.7} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
