@@ -119,8 +119,27 @@ jobs:
           BASE_URL="https://github.com/${{ github.repository }}/releases/download/${{ env.RESOURCES_SOURCE_TAG }}"
           curl -fsSL -o release/resources-full.zip "${BASE_URL}/resources-full.zip"
           curl -fsSL -o release/resources-reading.zip "${BASE_URL}/resources-reading.zip"
-          /usr/bin/ditto -x -k release/resources-full.zip release/.pack_full
-          /usr/bin/ditto -x -k release/resources-reading.zip release/.pack_reading
+          python3 - <<'PY'
+          import os, zipfile
+
+          def extract_normalized(src_zip: str, dst_dir: str) -> None:
+              with zipfile.ZipFile(src_zip, "r") as zf:
+                  for info in zf.infolist():
+                      rel = info.filename.replace("\\", "/").lstrip("/")
+                      if not rel or rel.startswith("__MACOSX/") or ".." in rel.split("/"):
+                          continue
+                      target = os.path.join(dst_dir, rel)
+                      if rel.endswith("/") or info.is_dir():
+                          os.makedirs(target, exist_ok=True)
+                      else:
+                          os.makedirs(os.path.dirname(target), exist_ok=True)
+                          with zf.open(info, "r") as src, open(target, "wb") as dst:
+                              dst.write(src.read())
+
+          extract_normalized("release/resources-full.zip", "release/.pack_full")
+          extract_normalized("release/resources-reading.zip", "release/.pack_reading")
+          PY
+          ls -la release/.pack_full/resources/bank.db release/.pack_reading/resources/bank.db
           rm -f release/resources-full.zip release/resources-reading.zip
 
       - name: Build & package macOS .app and .dmg (app / reading / full)

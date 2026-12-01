@@ -121,6 +121,7 @@ if find "$APP_OUT" -name "user.db*" | grep -q .; then
 fi
 
 echo "==> Ad-hoc code signing TOEIC Go.app..."
+xattr -cr "$APP_OUT" 2>/dev/null || true
 codesign --force --deep --sign - "$APP_OUT"
 
 if [[ "$EDITION" == "app" ]]; then
@@ -135,12 +136,25 @@ rm -f "$DMG_OUT"
 ln -s /Applications "${STAGE_DIR}/Applications"
 
 echo "==> Creating DMG: ${DMG_OUT}"
-hdiutil create \
-  -volname "TOEIC Go" \
-  -srcfolder "$STAGE_DIR" \
-  -ov \
-  -format UDZO \
-  "$DMG_OUT"
+DMG_OK=0
+for attempt in 1 2 3; do
+  if hdiutil create \
+    -volname "TOEIC Go" \
+    -srcfolder "$STAGE_DIR" \
+    -ov \
+    -format UDZO \
+    "$DMG_OUT"; then
+    DMG_OK=1
+    break
+  fi
+  echo "hdiutil create failed (attempt ${attempt}/3), retrying in 5s..." >&2
+  rm -f "$DMG_OUT"
+  sleep 5
+done
+if [[ "$DMG_OK" -ne 1 ]]; then
+  echo "Error: failed to create DMG after 3 attempts" >&2
+  exit 1
+fi
 
 rm -rf "$STAGE_DIR"
 

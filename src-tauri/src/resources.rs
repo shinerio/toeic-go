@@ -1,20 +1,16 @@
 use rusqlite::Connection;
 use serde::Serialize;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::io;
+use std::path::{Component, Path, PathBuf};
+#[cfg(target_os = "macos")]
 use std::process::Command;
 use tauri::{AppHandle, State};
 #[cfg(target_os = "windows")]
 use tauri::Manager;
 
-#[cfg(target_os = "windows")]
-use std::os::windows::process::CommandExt;
-
 use crate::db::DbState;
 use crate::paths::AppPaths;
-
-#[cfg(target_os = "windows")]
-const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[cfg(target_os = "windows")]
 #[repr(C)]
@@ -294,6 +290,58 @@ fn validate_bank_db_file(bank_db: &Path) -> Result<i64, String> {
     Ok(count)
 }
 
+fn extract_zip_normalized(src_zip: &Path, dst_dir: &Path) -> Result<(), String> {
+    let file = fs::File::open(src_zip).map_err(|e| format!("无法打开压缩包: {}", e))?;
+    let mut archive =
+        zip::ZipArchive::new(file).map_err(|e| format!("压缩包损坏或格式无效: {}", e))?;
+
+    for i in 0..archive.len() {
+        let mut entry = archive
+            .by_index(i)
+            .map_err(|e| format!("读取压缩包条目失败: {}", e))?;
+        // Normalize Windows backslash separators so Windows-built zips extract properly on macOS/Linux
+        let normalized = entry.name().replace('\\', "/");
+        if normalized.is_empty()
+            || normalized.starts_with("__MACOSX/")
+            || normalized == "__MACOSX"
+        {
+            continue;
+        }
+        let is_dir = normalized.ends_with('/') || entry.is_dir();
+
+        // Guard against Zip Slip path traversal
+        let mut rel = PathBuf::new();
+        for comp in Path::new(&normalized).components() {
+            match comp {
+                Component::Normal(part) => rel.push(part),
+                Component::CurDir => {}
+                Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                    return Err(format!("压缩包包含非法路径条目: {}", normalized));
+                }
+            }
+        }
+        if rel.as_os_str().is_empty() {
+            continue;
+        }
+
+        let out_path = dst_dir.join(&rel);
+        if is_dir {
+            fs::create_dir_all(&out_path)
+                .map_err(|e| format!("创建目录 {} 失败: {}", out_path.display(), e))?;
+        } else {
+            if let Some(parent) = out_path.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("创建目录 {} 失败: {}", parent.display(), e))?;
+            }
+            let mut out_file = fs::File::create(&out_path)
+                .map_err(|e| format!("写入文件 {} 失败: {}", out_path.display(), e))?;
+            io::copy(&mut entry, &mut out_file)
+                .map_err(|e| format!("解压文件 {} 失败: {}", out_path.display(), e))?;
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn import_resources_zip(
     paths: State<'_, AppPaths>,
@@ -317,7 +365,7 @@ pub async fn import_resources_zip(
     let staging_dir = root_dir.join(".resources_staging");
     let backup_dir = root_dir.join(".resources_backup");
 
-    // 1. Extract zip into staging folder on a blocking worker thread
+    // 1. Extract zip into staging folder on a blocking worker thread (pure Rust, handles Windows `\` & POSIX `/`)
     let src_clone = src_zip.clone();
     let staging_clone = staging_dir.clone();
     let extracted_res_dir = tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
@@ -327,41 +375,9 @@ pub async fn import_resources_zip(
         fs::create_dir_all(&staging_clone)
             .map_err(|e| format!("创建临时解压目录失败: {}", e))?;
 
-        #[cfg(target_os = "windows")]
-        let output = {
-            let script = r#"
-$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::ExtractToDirectory($env:TOEIC_ZIP_SRC, $env:TOEIC_ZIP_DST)
-"#;
-            Command::new("powershell")
-                .args(["-NoProfile", "-NonInteractive", "-Command", script])
-                .env("TOEIC_ZIP_SRC", &src_clone)
-                .env("TOEIC_ZIP_DST", &staging_clone)
-                .creation_flags(CREATE_NO_WINDOW)
-                .output()
-                .map_err(|e| format!("解压素材包失败: {}", e))?
-        };
-        #[cfg(target_os = "macos")]
-        let output = Command::new("/usr/bin/ditto")
-            .args(["-x", "-k"])
-            .arg(&src_clone)
-            .arg(&staging_clone)
-            .output()
-            .map_err(|e| format!("解压素材包失败: {}", e))?;
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-        let output = Command::new("unzip")
-            .args(["-o", "-q"])
-            .arg(&src_clone)
-            .arg("-d")
-            .arg(&staging_clone)
-            .output()
-            .map_err(|e| format!("解压素材包失败: {}", e))?;
-
-        if !output.status.success() {
+        if let Err(err) = extract_zip_normalized(&src_clone, &staging_clone) {
             let _ = fs::remove_dir_all(&staging_clone);
-            let err = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("解压失败（请确认压缩包完整未损坏）: {}", err.trim()));
+            return Err(format!("解压失败（请确认压缩包完整未损坏）: {}", err));
         }
 
         let Some(res_root) = find_extracted_resources_root(&staging_clone) else {
@@ -420,4 +436,42 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
     db.attach_bank(&paths.bank_db)?;
     Ok(build_status(&paths, &db))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn extract_windows_backslash_zip_entries() {
+        let tmp = std::env::temp_dir().join(format!(
+            "toeic_go_zip_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let zip_path = tmp.join("win_pack.zip");
+        let out_dir = tmp.join("out");
+        fs::create_dir_all(&out_dir).unwrap();
+
+        {
+            let f = fs::File::create(&zip_path).unwrap();
+            let mut zw = zip::ZipWriter::new(f);
+            let opts = zip::write::SimpleFileOptions::default();
+            zw.start_file("resources\\bank.db", opts).unwrap();
+            zw.write_all(b"sqlite-placeholder").unwrap();
+            zw.start_file("resources\\images\\p1.webp", opts).unwrap();
+            zw.write_all(b"webp-placeholder").unwrap();
+            zw.finish().unwrap();
+        }
+
+        extract_zip_normalized(&zip_path, &out_dir).expect("extract should succeed");
+        assert!(out_dir.join("resources").join("bank.db").is_file());
+        assert!(out_dir.join("resources").join("images").join("p1.webp").is_file());
+        let found = find_extracted_resources_root(&out_dir);
+        assert_eq!(found, Some(out_dir.join("resources")));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }
