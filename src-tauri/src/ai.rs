@@ -1,6 +1,5 @@
 use chrono::Local;
 use futures_util::StreamExt;
-use reqwest::Client;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -8,6 +7,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::db::DbState;
+use crate::proxy::{build_client_for_feature, ProxyFeature};
 
 fn now_iso() -> String {
     Local::now().format("%Y-%m-%dT%H:%M:%S").to_string()
@@ -108,10 +108,9 @@ pub fn clear_ai_notes(db: State<'_, DbState>, question_id: String) -> Result<(),
 #[tauri::command]
 pub async fn test_ai_connection(db: State<'_, DbState>) -> Result<String, String> {
     let cfg = load_ai_config(&db)?;
-    let client = Client::builder()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = build_client_for_feature(&db, ProxyFeature::Ai, |b| {
+        b.timeout(Duration::from_secs(20))
+    })?;
 
     let url = format!("{}/chat/completions", cfg.base_url);
     let payload = serde_json::json!({
@@ -314,10 +313,22 @@ pub async fn ai_explain_stream(
     }
     messages.push(serde_json::json!({ "role": "user", "content": user_turn_text }));
 
-    let client = Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = match build_client_for_feature(&db, ProxyFeature::Ai, |b| {
+        b.connect_timeout(Duration::from_secs(15))
+    }) {
+        Ok(c) => c,
+        Err(err_msg) => {
+            let _ = app.emit(
+                "ai:error",
+                AiStreamError {
+                    question_id,
+                    request_id,
+                    error: err_msg.clone(),
+                },
+            );
+            return Err(err_msg);
+        }
+    };
 
     let url = format!("{}/chat/completions", cfg.base_url);
     let body = serde_json::json!({
@@ -514,10 +525,21 @@ pub async fn ai_teach_word_stream(
     }
     let user_prompt = user_lines.join("\n");
 
-    let client = Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = match build_client_for_feature(&db, ProxyFeature::Ai, |b| {
+        b.connect_timeout(Duration::from_secs(15))
+    }) {
+        Ok(c) => c,
+        Err(err_msg) => {
+            let _ = app.emit(
+                "ai-word:error",
+                AiWordStreamError {
+                    request_id,
+                    error: err_msg.clone(),
+                },
+            );
+            return Err(err_msg);
+        }
+    };
 
     let url = format!("{}/chat/completions", cfg.base_url);
     let body = serde_json::json!({

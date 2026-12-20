@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db::DbState;
 use crate::paths::AppPaths;
+use crate::proxy::{build_client_for_feature, ProxyFeature};
 
 const BACKUP_FILENAME: &str = "toeic-go-backup.json";
 // GitHub Gist uses the alphabetically first filename as the Gist's display title;
@@ -26,6 +27,12 @@ const LOCAL_ONLY_SETTINGS: &[&str] = &[
     "gist_last_backup_at",
     "gist_last_hash",
     "gist_last_status",
+    "proxy_mode",
+    "proxy_url",
+    "proxy_no_proxy",
+    "proxy_use_ai",
+    "proxy_use_gist",
+    "proxy_use_resources",
 ];
 
 fn now_iso() -> String {
@@ -547,7 +554,7 @@ fn build_readme_md(snapshot: &BackupSnapshot) -> String {
     )
 }
 
-fn build_github_client(token: &str) -> Result<reqwest::Client, String> {
+fn build_github_client(db: &DbState, token: &str) -> Result<reqwest::Client, String> {
     let mut headers = reqwest::header::HeaderMap::new();
     let auth_val = reqwest::header::HeaderValue::from_str(&format!("Bearer {}", token.trim()))
         .map_err(|_| "GitHub Token 包含非法字符".to_string())?;
@@ -564,11 +571,9 @@ fn build_github_client(token: &str) -> Result<reqwest::Client, String> {
         "X-GitHub-Api-Version",
         reqwest::header::HeaderValue::from_static("2022-11-28"),
     );
-    reqwest::Client::builder()
-        .default_headers(headers)
-        .timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|e| format!("初始化 HTTP 客户端失败: {}", e))
+    build_client_for_feature(db, ProxyFeature::Gist, |b| {
+        b.default_headers(headers).timeout(Duration::from_secs(30))
+    })
 }
 
 async fn perform_gist_backup_internal(
@@ -624,7 +629,7 @@ async fn perform_gist_backup_internal(
     };
     let summary_content = build_readme_md(&snapshot);
 
-    let client = build_github_client(&token)?;
+    let client = build_github_client(db, &token)?;
     let resp = if existing_gist_id.is_empty() {
         let body = serde_json::json!({
             "description": GIST_DESCRIPTION,
@@ -761,7 +766,7 @@ pub async fn test_gist_connection(db: State<'_, DbState>) -> Result<String, Stri
         return Err("请先填写 GitHub Token".to_string());
     }
 
-    let client = build_github_client(&token)?;
+    let client = build_github_client(&db, &token)?;
     let user_resp = client
         .get("https://api.github.com/user")
         .send()
@@ -844,7 +849,7 @@ pub async fn restore_from_gist(
         return Err("请先填写 GitHub Token".to_string());
     }
 
-    let client = build_github_client(&token)?;
+    let client = build_github_client(&db, &token)?;
 
     // Auto-discover latest TOEIC Go backup Gist if user left Gist ID empty (ideal on a new PC)
     if gist_id.is_empty() {

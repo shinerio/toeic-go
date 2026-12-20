@@ -17,11 +17,13 @@ import type {
   MockReportDto,
   MockSessionSummaryDto,
   MockSpec,
+  ProxyTestResultDto,
   ReminderRuleDto,
   ResourceStatusDto,
   ReviewVocabResult,
   SessionDetailDto,
   SubmitAnswerResult,
+  SystemProxyInfoDto,
   TestProgress,
   UserNoteDto,
   VocabBookItemDto,
@@ -288,6 +290,13 @@ export const api = {
   backupToGist: (force = true) =>
     invoke<GistBackupResultDto>("backup_to_gist", { force }),
   restoreFromGist: () => invoke<GistRestoreResultDto>("restore_from_gist"),
+
+  // Network Proxy
+  getSystemProxyInfo: () => invoke<SystemProxyInfoDto>("get_system_proxy_info"),
+  testProxyConnection: (targetUrl?: string | null) =>
+    invoke<ProxyTestResultDto>("test_proxy_connection", {
+      targetUrl: targetUrl ?? null,
+    }),
 
   // Resource Pack (resources.zip import & overwrite)
   getResourceStatus: () => invoke<ResourceStatusDto>("get_resource_status"),

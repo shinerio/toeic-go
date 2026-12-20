@@ -1416,6 +1416,12 @@ pub fn set_setting(
         "gist_id",
         "gist_auto_backup",
         "gist_auto_interval_min",
+        "proxy_mode",
+        "proxy_url",
+        "proxy_no_proxy",
+        "proxy_use_ai",
+        "proxy_use_gist",
+        "proxy_use_resources",
     ]
     .into_iter()
     .collect();

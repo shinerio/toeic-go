@@ -374,6 +374,27 @@ export interface GistRestoreResultDto {
   summary: string;
 }
 
+export type ProxyMode = "system" | "custom" | "off";
+
+export interface SystemProxyInfoDto {
+  detected: boolean;
+  http: string | null;
+  https: string | null;
+  socks: string | null;
+  no_proxy: string | null;
+  pac_url: string | null;
+  source: string;
+  summary: string;
+}
+
+export interface ProxyTestResultDto {
+  ok: boolean;
+  status_code: number;
+  latency_ms: number;
+  via: string;
+  message: string;
+}
+
 export interface InboxZipDto {
   name: string;
   path: string;

@@ -13,6 +13,7 @@ use tauri::Manager;
 
 use crate::db::DbState;
 use crate::paths::AppPaths;
+use crate::proxy::{build_client_for_feature, ProxyFeature};
 
 #[cfg(target_os = "windows")]
 #[repr(C)]
@@ -526,10 +527,9 @@ pub async fn import_resources_from_url(
         return Err("请输入以 http:// 或 https:// 开头的素材包直链地址".to_string());
     }
 
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| format!("初始化 HTTP 客户端失败: {}", e))?;
+    let client = build_client_for_feature(&db, ProxyFeature::Resources, |b| {
+        b.connect_timeout(Duration::from_secs(15))
+    })?;
 
     let resp = client
         .get(trimmed)

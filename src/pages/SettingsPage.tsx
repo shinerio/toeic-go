@@ -34,13 +34,15 @@ import type {
   GistBackupResultDto,
   InboxZipDto,
   PageImgFilter,
+  ProxyMode,
   ReminderRuleDto,
   ResourceStatusDto,
   StudyScope,
+  SystemProxyInfoDto,
   ThemeMode,
 } from "../lib/types";
 
-type SettingsSection = "general" | "reminders" | "audio" | "ai" | "sync";
+type SettingsSection = "general" | "reminders" | "audio" | "ai" | "sync" | "network";
 
 const PART_META: { part: number; desc: string; listening: boolean }[] = [
   { part: 1, desc: "照片描述", listening: true },
@@ -164,13 +166,27 @@ export function SettingsPage({
   const [gistErr, setGistErr] = useState<string | null>(null);
   const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
 
+  // Network Proxy settings
+  const [proxyMode, setProxyMode] = useState<ProxyMode>("system");
+  const [proxyUrl, setProxyUrl] = useState("");
+  const [proxyNoProxy, setProxyNoProxy] = useState("localhost,127.0.0.1");
+  const [proxyUseAi, setProxyUseAi] = useState(true);
+  const [proxyUseGist, setProxyUseGist] = useState(true);
+  const [proxyUseResources, setProxyUseResources] = useState(false);
+  const [sysProxyInfo, setSysProxyInfo] = useState<SystemProxyInfoDto | null>(null);
+  const [proxyRefreshing, setProxyRefreshing] = useState(false);
+  const [proxyTesting, setProxyTesting] = useState(false);
+  const [proxyMsg, setProxyMsg] = useState<string | null>(null);
+  const [proxyErr, setProxyErr] = useState<string | null>(null);
+
   const loadExtra = useCallback(async () => {
-    const [settings, rules, rstat, autoOn, gstat] = await Promise.all([
+    const [settings, rules, rstat, autoOn, gstat, sysProxy] = await Promise.all([
       api.getSettings(),
       api.listReminders(),
       api.getResourceStatus(),
       api.getAutostartEnabled().catch(() => false),
       api.getGistBackupStatus().catch(() => null),
+      api.getSystemProxyInfo().catch(() => null),
     ]);
     setCloseToTray((settings.close_to_tray ?? "1") === "1");
     setAutostartEnabled(autoOn);
@@ -189,6 +205,14 @@ export function SettingsPage({
     if (gstat?.last_status && gstat.last_status !== "ok") {
       setGistErr(gstat.last_status);
     }
+    const rawMode = (settings.proxy_mode ?? "system").trim().toLowerCase();
+    setProxyMode(rawMode === "off" ? "off" : rawMode === "custom" ? "custom" : "system");
+    setProxyUrl(settings.proxy_url ?? "");
+    setProxyNoProxy(settings.proxy_no_proxy ?? "localhost,127.0.0.1");
+    setProxyUseAi((settings.proxy_use_ai ?? "1") !== "0");
+    setProxyUseGist((settings.proxy_use_gist ?? "1") !== "0");
+    setProxyUseResources((settings.proxy_use_resources ?? "0") === "1");
+    setSysProxyInfo(sysProxy);
     setReminders(rules);
     setResStatus(rstat);
   }, []);
@@ -284,6 +308,101 @@ export function SettingsPage({
       setAiTesting(false);
     }
   };
+
+  const handleSaveProxyConfig = async (overrideMode?: ProxyMode, silent = false) => {
+    const mode = overrideMode ?? proxyMode;
+    await Promise.all([
+      api.setSetting("proxy_mode", mode),
+      api.setSetting("proxy_url", proxyUrl.trim()),
+      api.setSetting("proxy_no_proxy", proxyNoProxy.trim()),
+      api.setSetting("proxy_use_ai", proxyUseAi ? "1" : "0"),
+      api.setSetting("proxy_use_gist", proxyUseGist ? "1" : "0"),
+      api.setSetting("proxy_use_resources", proxyUseResources ? "1" : "0"),
+    ]);
+    setProxyErr(null);
+    if (!silent) {
+      setProxyMsg("网络代理配置已保存至本机 data/user.db");
+      toast.success("网络代理配置已保存");
+    }
+  };
+
+  const handleChangeProxyMode = async (next: ProxyMode) => {
+    setProxyMode(next);
+    setProxyMsg(null);
+    setProxyErr(null);
+    await api.setSetting("proxy_mode", next);
+    if (next === "system") {
+      const info = await api.getSystemProxyInfo().catch(() => null);
+      if (info) setSysProxyInfo(info);
+    }
+    const label =
+      next === "system" ? "使用系统代理" : next === "custom" ? "自定义代理" : "关闭代理（全局直连）";
+    toast.info(`已切换为：${label}`);
+  };
+
+  const handleRefreshSystemProxy = async () => {
+    setProxyRefreshing(true);
+    try {
+      const info = await api.getSystemProxyInfo();
+      setSysProxyInfo(info);
+      toast.info(info.detected ? `已检测到系统代理：${info.summary}` : "当前未检测到系统代理");
+    } catch (e) {
+      toast.error(String(e));
+    } finally {
+      setProxyRefreshing(false);
+    }
+  };
+
+  const handleTestProxy = async () => {
+    setProxyTesting(true);
+    setProxyMsg(null);
+    setProxyErr(null);
+    try {
+      await handleSaveProxyConfig(undefined, true);
+      const res = await api.testProxyConnection();
+      setProxyMsg(res.message);
+      toast.success(res.message);
+    } catch (e) {
+      setProxyErr(String(e));
+      toast.error(String(e));
+    } finally {
+      setProxyTesting(false);
+    }
+  };
+
+  const handleToggleProxyFeature = async (
+    feature: "ai" | "gist" | "resources",
+    next: boolean
+  ) => {
+    const key =
+      feature === "ai"
+        ? "proxy_use_ai"
+        : feature === "gist"
+          ? "proxy_use_gist"
+          : "proxy_use_resources";
+    const name =
+      feature === "ai"
+        ? "AI 私教模型"
+        : feature === "gist"
+          ? "Git / Gist 同步"
+          : "在线素材包下载";
+    if (feature === "ai") setProxyUseAi(next);
+    if (feature === "gist") setProxyUseGist(next);
+    if (feature === "resources") setProxyUseResources(next);
+    await api.setSetting(key, next ? "1" : "0");
+    toast.info(next ? `${name}已启用网络代理` : `${name}已切换为强制直连`);
+  };
+
+  const proxyBadgeText =
+    proxyMode === "off"
+      ? "全局已关闭"
+      : proxyMode === "system"
+        ? sysProxyInfo?.detected
+          ? "系统代理"
+          : "系统代理（未检测到）"
+        : proxyUrl.trim()
+          ? "自定义代理"
+          : "自定义代理（未填地址）";
 
   const handleSaveGistConfig = async (overrideAuto?: boolean, silent = false) => {
     const parsedMin = Math.max(5, Math.min(1440, Math.round(Number(gistIntervalInput) || 30)));
@@ -478,6 +597,7 @@ export function SettingsPage({
     { id: "audio", label: "听力与朗读", desc: "闪卡播音 · 倍速 · 科目", icon: Volume2 },
     { id: "ai", label: "AI 私教接口", desc: "OpenAI 兼容流式讲解", icon: Sparkles },
     { id: "sync", label: "云备份与素材", desc: "Git Gist · 素材包导入", icon: GitBranch },
+    { id: "network", label: "网络代理", desc: "系统代理 · 自定义 · 分功能", icon: Globe },
     { id: "general", label: "常规与外观", desc: "目标 · 主题 · 页图滤镜", icon: SlidersHorizontal },
   ];
 
@@ -971,6 +1091,34 @@ export function SettingsPage({
                   </div>
                 </div>
 
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 font-medium">
+                      <span>AI 请求使用网络代理</span>
+                      <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-normal text-[var(--text-secondary)]">
+                        {proxyBadgeText}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                      关闭即强制直连；使用国内模型接口或本地 Ollama 时建议关闭
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setSection("network")}
+                      className="rounded-md px-2 py-1 text-[11.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+                    >
+                      代理设置
+                    </button>
+                    <ToggleSwitch
+                      checked={proxyUseAi}
+                      onChange={(v) => void handleToggleProxyFeature("ai", v)}
+                      label="AI 请求使用网络代理"
+                    />
+                  </div>
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3.5">
                   <div className="text-[12px] text-[var(--text-secondary)]">
                     {aiStatus ?? "未配置 AI 不影响任何离线刷题、听力、词典与模考功能"}
@@ -1078,6 +1226,34 @@ export function SettingsPage({
                       checked={gistAutoBackup}
                       onChange={(v) => void handleToggleGistAuto(v)}
                       label="定时增量自动备份"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13px]">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 font-medium">
+                      <span>Git 同步使用网络代理</span>
+                      <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-normal text-[var(--text-secondary)]">
+                        {proxyBadgeText}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                      作用于连接校验、手动/定时备份与云端恢复；与 AI 模型代理开关相互独立
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setSection("network")}
+                      className="rounded-md px-2 py-1 text-[11.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+                    >
+                      代理设置
+                    </button>
+                    <ToggleSwitch
+                      checked={proxyUseGist}
+                      onChange={(v) => void handleToggleProxyFeature("gist", v)}
+                      label="Git 同步使用网络代理"
                     />
                   </div>
                 </div>
@@ -1280,7 +1456,204 @@ export function SettingsPage({
             </>
           )}
 
-          {/* 5. General & Appearance */}
+          {/* 5. Network Proxy */}
+          {section === "network" && (
+            <>
+              <div>
+                <h2 className="text-[17px] font-semibold tracking-tight">网络代理</h2>
+                <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
+                  支持自动跟随系统代理或手动配置 HTTP / SOCKS5 代理，并可按功能独立控制是否使用代理
+                </p>
+              </div>
+
+              {/* Proxy server configuration card */}
+              <div className="surface-card space-y-4 rounded-xl p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[14px] font-semibold">代理服务器模式</div>
+                    <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                      对下方开启了代理开关的功能生效；未开启开关的功能始终强制直连
+                    </div>
+                  </div>
+                  <SegmentedControl
+                    value={proxyMode}
+                    onChange={(m) => void handleChangeProxyMode(m)}
+                    options={[
+                      { value: "system", label: "使用系统代理" },
+                      { value: "custom", label: "自定义代理" },
+                      { value: "off", label: "关闭代理" },
+                    ]}
+                  />
+                </div>
+
+                {proxyMode === "system" && (
+                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-3 text-[12.5px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{
+                            backgroundColor: sysProxyInfo?.detected
+                              ? "var(--correct-fg)"
+                              : "var(--text-muted)",
+                          }}
+                        />
+                        <span>系统代理实时检测</span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={proxyRefreshing}
+                        onClick={() => void handleRefreshSystemProxy()}
+                        className="btn-press inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                      >
+                        <RefreshCw size={11.5} className={proxyRefreshing ? "animate-spin" : ""} />
+                        <span>刷新检测</span>
+                      </button>
+                    </div>
+                    <div className="font-mono-num mt-1.5 break-all text-[12px] text-[var(--text-secondary)]">
+                      {sysProxyInfo?.summary ?? "正在检测系统代理状态…"}
+                    </div>
+                    <div className="mt-1.5 text-[11.5px] text-[var(--text-muted)]">
+                      {isIOS
+                        ? "iOS 端优先读取系统环境变量；如需指定代理服务器建议切换至「自定义代理」。"
+                        : `自动读取环境变量（HTTPS_PROXY / HTTP_PROXY / ALL_PROXY）及 ${OS_NAME} 系统网络代理配置。`}
+                    </div>
+                  </div>
+                )}
+
+                {proxyMode === "custom" && (
+                  <div className="space-y-1.5 text-[13px]">
+                    <label className="text-[12px] text-[var(--text-muted)]">
+                      代理服务器地址（支持 http:// · https:// · socks5:// · socks5h://）
+                    </label>
+                    <input
+                      value={proxyUrl}
+                      onChange={(e) => setProxyUrl(e.target.value)}
+                      placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:7890"
+                      className="font-mono-num w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--border-strong)]"
+                    />
+                    <div className="text-[11.5px] text-[var(--text-muted)]">
+                      如需认证可写成{" "}
+                      <span className="font-mono-num">http://user:pass@127.0.0.1:7890</span>
+                      ；省略协议头时默认按 HTTP 代理处理
+                    </div>
+                  </div>
+                )}
+
+                {proxyMode !== "off" && (
+                  <div className="space-y-1.5 text-[13px]">
+                    <label className="text-[12px] text-[var(--text-muted)]">
+                      绕过代理列表（No Proxy，可选，逗号分隔）
+                    </label>
+                    <input
+                      value={proxyNoProxy}
+                      onChange={(e) => setProxyNoProxy(e.target.value)}
+                      placeholder="localhost,127.0.0.1,192.168.0.0/16"
+                      className="font-mono-num w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--border-strong)]"
+                    />
+                    <div className="text-[11.5px] text-[var(--text-muted)]">
+                      匹配的域名、IP 或网段（如本地 Ollama 或局域网服务）将自动直连，不经过代理
+                    </div>
+                  </div>
+                )}
+
+                {proxyErr && (
+                  <div className="rounded-lg border border-[var(--wrong-border)] bg-[var(--wrong-bg)] px-3 py-2 text-[12px] text-[var(--wrong-fg)]">
+                    {proxyErr}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3.5">
+                  <div className="text-[12px] text-[var(--correct-fg)]">
+                    {proxyMsg ?? (
+                      <span className="text-[var(--text-muted)]">
+                        代理配置仅存本机 data/user.db，不会随 Gist 云备份上传
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={proxyTesting}
+                      onClick={() => void handleTestProxy()}
+                      className="btn-press flex items-center gap-1 rounded-lg border border-[var(--border-strong)] px-3.5 py-1.5 text-[12.5px] font-medium hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+                    >
+                      {proxyTesting && <Loader2 size={12.5} className="animate-spin" />}
+                      <span>{proxyTesting ? "测试中…" : "测试代理"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveProxyConfig()}
+                      style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                      className="btn-press flex items-center gap-1 rounded-lg px-3.5 py-1.5 text-[12.5px] font-semibold"
+                    >
+                      <Save size={13} />
+                      <span>保存配置</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Per-feature proxy switches */}
+              <div className="surface-card divide-y divide-[var(--border-subtle)] rounded-xl">
+                <div className="px-4 py-3.5">
+                  <div className="text-[14px] font-semibold">按功能分开设置是否使用代理</div>
+                  <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                    关闭对应开关后，该功能将强制直连（忽略系统代理与自定义代理）
+                  </div>
+                  {proxyMode === "off" && (
+                    <div className="mt-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11.5px] text-[var(--text-secondary)]">
+                      当前代理模式为「关闭代理」，所有功能均直连；切换到「使用系统代理」或「自定义代理」后以下独立开关立即生效。
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                  <div>
+                    <div className="text-[13.5px] font-medium">AI 私教模型</div>
+                    <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                      逐题 AI 讲解、划词词汇教学、闪卡精讲与 AI 连接测试（国内模型或本地 Ollama 建议关闭）
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={proxyUseAi}
+                    onChange={(v) => void handleToggleProxyFeature("ai", v)}
+                    label="AI 私教模型使用代理"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                  <div>
+                    <div className="text-[13.5px] font-medium">Git / GitHub Gist 同步</div>
+                    <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                      学习记录手动备份、后台定时增量备份、换机恢复与 Token 连通性校验
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={proxyUseGist}
+                    onChange={(v) => void handleToggleProxyFeature("gist", v)}
+                    label="Git 同步使用代理"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                  <div>
+                    <div className="text-[13.5px] font-medium">在线素材包下载</div>
+                    <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                      通过 HTTP/HTTPS 直链下载离线素材包（局域网传输建议保持关闭）
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={proxyUseResources}
+                    onChange={(v) => void handleToggleProxyFeature("resources", v)}
+                    label="在线素材包下载使用代理"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* 6. General & Appearance */}
           {section === "general" && (
             <>
               <div>

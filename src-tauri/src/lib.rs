@@ -6,6 +6,7 @@ mod commands;
 mod db;
 mod dict;
 mod paths;
+mod proxy;
 mod reminder;
 mod resources;
 
@@ -727,6 +728,8 @@ pub fn run() {
             backup::test_gist_connection,
             backup::backup_to_gist,
             backup::restore_from_gist,
+            proxy::get_system_proxy_info,
+            proxy::test_proxy_connection,
         ])
         .build(tauri::generate_context!())
         .expect("构建 TOEIC Go 应用失败");

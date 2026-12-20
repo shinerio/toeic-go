@@ -340,6 +340,36 @@ impl DbState {
             [],
         )
         .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('proxy_mode', 'system')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('proxy_url', '')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('proxy_no_proxy', 'localhost,127.0.0.1')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('proxy_use_ai', '1')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('proxy_use_gist', '1')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('proxy_use_resources', '0')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
 
         Ok(())
     }
