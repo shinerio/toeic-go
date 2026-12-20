@@ -1792,6 +1792,7 @@ pub fn delete_vocab_word(db: State<'_, DbState>, id: i64) -> Result<(), String> 
 
 // ---------- Reminder Session Launcher (F4) ----------
 
+#[allow(dead_code)]
 fn draw_reminder_part_questions(
     conn: &rusqlite::Connection,
     part: i64,
@@ -1909,6 +1910,7 @@ fn draw_reminder_part_questions(
     Ok(picked)
 }
 
+#[allow(dead_code)]
 pub fn create_reminder_session(
     conn: &rusqlite::Connection,
     count: usize,

@@ -65,7 +65,7 @@ export function WrongBookPage({
   };
 
   return (
-    <div className="h-full overflow-y-auto px-8 py-7">
+    <div className="h-full overflow-y-auto px-4 py-4 sm:px-8 sm:py-7">
       <div className="mx-auto max-w-5xl space-y-5">
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4">

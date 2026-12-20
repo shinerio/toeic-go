@@ -12,6 +12,7 @@ import type {
   GistRestoreResultDto,
   GistStatusDto,
   GuideEntry,
+  InboxZipDto,
   MockAbortResultDto,
   MockReportDto,
   MockSessionSummaryDto,
@@ -291,8 +292,11 @@ export const api = {
   // Resource Pack (resources.zip import & overwrite)
   getResourceStatus: () => invoke<ResourceStatusDto>("get_resource_status"),
   pickResourcesZip: () => invoke<string | null>("pick_resources_zip"),
+  listInboxZips: () => invoke<InboxZipDto[]>("list_inbox_zips"),
   importResourcesZip: (zipPath: string) =>
     invoke<ResourceStatusDto>("import_resources_zip", { zipPath }),
+  importResourcesFromUrl: (url: string) =>
+    invoke<ResourceStatusDto>("import_resources_from_url", { url }),
 
   // Personal Study Notes
   listNotes: (category?: string | null, query?: string, questionId?: string | null) =>

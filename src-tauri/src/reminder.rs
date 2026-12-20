@@ -1,12 +1,19 @@
-use chrono::{Duration as ChronoDuration, Local, NaiveDateTime};
+#[cfg(not(target_os = "ios"))]
+use chrono::Duration as ChronoDuration;
+use chrono::{Local, NaiveDateTime};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
+#[cfg(not(target_os = "ios"))]
 use std::time::Duration;
+#[cfg(not(target_os = "ios"))]
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindowBuilder,
 };
+#[cfg(target_os = "ios")]
+use tauri::{AppHandle, State};
 
+#[cfg(not(target_os = "ios"))]
 use crate::commands;
 use crate::db::DbState;
 
@@ -18,10 +25,12 @@ fn now_iso() -> String {
     Local::now().format("%Y-%m-%dT%H:%M:%S").to_string()
 }
 
+#[allow(dead_code)]
 fn now_hhmm() -> String {
     Local::now().format("%H:%M").to_string()
 }
 
+#[allow(dead_code)]
 fn parse_iso(s: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").ok()
 }
@@ -255,81 +264,90 @@ pub async fn handle_reminder_action(
     rt: State<'_, ReminderRuntimeState>,
     action: String, // "start" | "snooze" | "skip"
 ) -> Result<(), String> {
-    let payload = {
-        let mut guard = rt.pending_popup.lock().map_err(|e| e.to_string())?;
-        guard.take()
-    };
-
-    // Close popup window first
-    if let Some(win) = app.get_webview_window("reminder-popup") {
-        let _ = win.close();
+    #[cfg(target_os = "ios")]
+    {
+        let _ = (app, db, rt, action);
+        return Ok(());
     }
 
-    let Some(p) = payload else {
-        return Ok(());
-    };
+    #[cfg(not(target_os = "ios"))]
+    {
+        let payload = {
+            let mut guard = rt.pending_popup.lock().map_err(|e| e.to_string())?;
+            guard.take()
+        };
 
-    let now = now_iso();
-    match action.as_str() {
-        "snooze" => {
-            if p.reminder_id > 0 {
-                let conn = db.conn.lock().map_err(|e| e.to_string())?;
-                let snooze_ts = (Local::now().naive_local() + ChronoDuration::minutes(10))
-                    .format("%Y-%m-%dT%H:%M:%S")
-                    .to_string();
-                let _ = conn.execute(
-                    "UPDATE reminders SET snooze_until = ?1 WHERE id = ?2",
-                    params![snooze_ts, p.reminder_id],
-                );
-                let _ = conn.execute(
-                    "INSERT INTO reminder_log (reminder_id, fired_at, action) VALUES (?1, ?2, 'snoozed')",
-                    params![p.reminder_id, &now],
-                );
-            }
+        // Close popup window first
+        if let Some(win) = app.get_webview_window("reminder-popup") {
+            let _ = win.close();
         }
-        "start" => {
-            let sid = {
-                let conn = db.conn.lock().map_err(|e| e.to_string())?;
+
+        let Some(p) = payload else {
+            return Ok(());
+        };
+
+        let now = now_iso();
+        match action.as_str() {
+            "snooze" => {
                 if p.reminder_id > 0 {
+                    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+                    let snooze_ts = (Local::now().naive_local() + ChronoDuration::minutes(10))
+                        .format("%Y-%m-%dT%H:%M:%S")
+                        .to_string();
+                    let _ = conn.execute(
+                        "UPDATE reminders SET snooze_until = ?1 WHERE id = ?2",
+                        params![snooze_ts, p.reminder_id],
+                    );
+                    let _ = conn.execute(
+                        "INSERT INTO reminder_log (reminder_id, fired_at, action) VALUES (?1, ?2, 'snoozed')",
+                        params![p.reminder_id, &now],
+                    );
+                }
+            }
+            "start" => {
+                let sid = {
+                    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+                    if p.reminder_id > 0 {
+                        let _ = conn.execute(
+                            "UPDATE reminders SET snooze_until = NULL WHERE id = ?1",
+                            [p.reminder_id],
+                        );
+                        let _ = conn.execute(
+                            "INSERT INTO reminder_log (reminder_id, fired_at, action) VALUES (?1, ?2, 'started')",
+                            params![p.reminder_id, &now],
+                        );
+                    }
+                    commands::create_reminder_session(
+                        &conn,
+                        p.question_count as usize,
+                        &p.target_parts,
+                        p.prefer_wrong,
+                        if p.reminder_id > 0 { Some(p.reminder_id) } else { None },
+                    )?
+                };
+                if let Some(main_win) = app.get_webview_window("main") {
+                    let _ = main_win.unminimize();
+                    let _ = main_win.show();
+                    let _ = main_win.set_focus();
+                }
+                let _ = app.emit("reminder:open-session", sid);
+            }
+            _ => {
+                if p.reminder_id > 0 {
+                    let conn = db.conn.lock().map_err(|e| e.to_string())?;
                     let _ = conn.execute(
                         "UPDATE reminders SET snooze_until = NULL WHERE id = ?1",
                         [p.reminder_id],
                     );
                     let _ = conn.execute(
-                        "INSERT INTO reminder_log (reminder_id, fired_at, action) VALUES (?1, ?2, 'started')",
+                        "INSERT INTO reminder_log (reminder_id, fired_at, action) VALUES (?1, ?2, 'skipped')",
                         params![p.reminder_id, &now],
                     );
                 }
-                commands::create_reminder_session(
-                    &conn,
-                    p.question_count as usize,
-                    &p.target_parts,
-                    p.prefer_wrong,
-                    if p.reminder_id > 0 { Some(p.reminder_id) } else { None },
-                )?
-            };
-            if let Some(main_win) = app.get_webview_window("main") {
-                let _ = main_win.unminimize();
-                let _ = main_win.show();
-                let _ = main_win.set_focus();
-            }
-            let _ = app.emit("reminder:open-session", sid);
-        }
-        _ => {
-            if p.reminder_id > 0 {
-                let conn = db.conn.lock().map_err(|e| e.to_string())?;
-                let _ = conn.execute(
-                    "UPDATE reminders SET snooze_until = NULL WHERE id = ?1",
-                    [p.reminder_id],
-                );
-                let _ = conn.execute(
-                    "INSERT INTO reminder_log (reminder_id, fired_at, action) VALUES (?1, ?2, 'skipped')",
-                    params![p.reminder_id, &now],
-                );
             }
         }
+        Ok(())
     }
-    Ok(())
 }
 
 fn build_popup_payload(
@@ -377,6 +395,16 @@ fn build_popup_payload(
     }
 }
 
+#[cfg(target_os = "ios")]
+pub fn show_popup_window(
+    _app: &AppHandle,
+    _rt: &ReminderRuntimeState,
+    _payload: ActivePopupPayload,
+) -> Result<(), String> {
+    Err("iOS 端不支持桌面悬浮提醒小窗".to_string())
+}
+
+#[cfg(not(target_os = "ios"))]
 pub fn show_popup_window(
     app: &AppHandle,
     rt: &ReminderRuntimeState,
@@ -431,6 +459,11 @@ pub fn show_popup_window(
 }
 
 /// Spawn 10-second background scheduler in Rust (Single Owner, queries SQLite directly).
+#[cfg(target_os = "ios")]
+pub fn spawn_scheduler(_app: AppHandle) {}
+
+/// Spawn 10-second background scheduler in Rust (Single Owner, queries SQLite directly).
+#[cfg(not(target_os = "ios"))]
 pub fn spawn_scheduler(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_secs(10));
@@ -445,6 +478,11 @@ pub fn spawn_scheduler(app: AppHandle) {
 
 /// Called when the main window hides into system tray.
 /// Resets interval rules' countdown from now so reminders fire cleanly after the configured interval in tray.
+#[cfg(target_os = "ios")]
+#[allow(dead_code)]
+pub fn on_enter_tray(_app: &AppHandle) {}
+
+#[cfg(not(target_os = "ios"))]
 pub fn on_enter_tray(app: &AppHandle) {
     let Some(db) = app.try_state::<DbState>() else {
         return;
@@ -457,6 +495,7 @@ pub fn on_enter_tray(app: &AppHandle) {
     );
 }
 
+#[cfg(not(target_os = "ios"))]
 fn check_and_fire(app: &AppHandle) {
     let db = app.state::<DbState>();
     let rt = app.state::<ReminderRuntimeState>();

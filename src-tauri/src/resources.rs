@@ -1,11 +1,13 @@
+use futures_util::StreamExt;
 use rusqlite::Connection;
 use serde::Serialize;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 #[cfg(target_os = "macos")]
 use std::process::Command;
-use tauri::{AppHandle, State};
+use std::time::{Duration, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, State};
 #[cfg(target_os = "windows")]
 use tauri::Manager;
 
@@ -342,13 +344,75 @@ fn extract_zip_normalized(src_zip: &Path, dst_dir: &Path) -> Result<(), String> 
     Ok(())
 }
 
+#[derive(Serialize, Clone)]
+pub struct InboxZipDto {
+    pub name: String,
+    pub path: String,
+    pub size_bytes: u64,
+}
+
+#[derive(Serialize, Clone)]
+struct DownloadProgressPayload {
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+}
+
+/// Scan `root_dir` (on iOS: App Sandbox `Documents/`) and `root_dir/Inbox`
+/// for `.zip` resource packs placed via iPhone Files app, AirDrop, or Finder.
 #[tauri::command]
-pub async fn import_resources_zip(
-    paths: State<'_, AppPaths>,
-    db: State<'_, DbState>,
-    zip_path: String,
+pub fn list_inbox_zips(paths: State<'_, AppPaths>) -> Result<Vec<InboxZipDto>, String> {
+    let mut found: Vec<(u64, InboxZipDto)> = Vec::new();
+    let dirs = [paths.root_dir.clone(), paths.root_dir.join("Inbox")];
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if !p.is_file() {
+                continue;
+            }
+            let Some(fname) = p.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if fname.starts_with('.') {
+                continue;
+            }
+            let is_zip = p
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|s| s.eq_ignore_ascii_case("zip"))
+                .unwrap_or(false);
+            if !is_zip {
+                continue;
+            }
+            let meta = match entry.metadata() {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            found.push((
+                mtime,
+                InboxZipDto {
+                    name: fname.to_string(),
+                    path: p.display().to_string(),
+                    size_bytes: meta.len(),
+                },
+            ));
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(found.into_iter().map(|(_, item)| item).collect())
+}
+
+async fn import_resources_zip_inner(
+    paths: &AppPaths,
+    db: &DbState,
+    src_zip: &Path,
 ) -> Result<ResourceStatusDto, String> {
-    let src_zip = PathBuf::from(zip_path.trim());
     if !src_zip.is_file() {
         return Err(format!("找不到文件：{}", src_zip.display()));
     }
@@ -366,7 +430,7 @@ pub async fn import_resources_zip(
     let backup_dir = root_dir.join(".resources_backup");
 
     // 1. Extract zip into staging folder on a blocking worker thread (pure Rust, handles Windows `\` & POSIX `/`)
-    let src_clone = src_zip.clone();
+    let src_clone = src_zip.to_path_buf();
     let staging_clone = staging_dir.clone();
     let extracted_res_dir = tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
         if staging_clone.exists() {
@@ -435,7 +499,92 @@ pub async fn import_resources_zip(
     let _ = fs::remove_dir_all(&backup_dir);
 
     db.attach_bank(&paths.bank_db)?;
-    Ok(build_status(&paths, &db))
+    Ok(build_status(paths, db))
+}
+
+#[tauri::command]
+pub async fn import_resources_zip(
+    paths: State<'_, AppPaths>,
+    db: State<'_, DbState>,
+    zip_path: String,
+) -> Result<ResourceStatusDto, String> {
+    let src_zip = PathBuf::from(zip_path.trim());
+    import_resources_zip_inner(&paths, &db, &src_zip).await
+}
+
+/// Download a `.zip` resource pack over HTTP/HTTPS (e.g. LAN server from Mac or direct URL),
+/// validate & import it atomically, then delete the temporary archive.
+#[tauri::command]
+pub async fn import_resources_from_url(
+    app: AppHandle,
+    paths: State<'_, AppPaths>,
+    db: State<'_, DbState>,
+    url: String,
+) -> Result<ResourceStatusDto, String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+        return Err("请输入以 http:// 或 https:// 开头的素材包直链地址".to_string());
+    }
+
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|e| format!("初始化 HTTP 客户端失败: {}", e))?;
+
+    let resp = client
+        .get(trimmed)
+        .send()
+        .await
+        .map_err(|e| format!("下载素材包失败（请检查网络或局域网地址是否可达）: {}", e))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("服务器返回错误状态码：HTTP {}", resp.status().as_u16()));
+    }
+
+    let total_bytes = resp.content_length();
+    let tmp_zip = paths.root_dir.join(".resources_download.zip");
+    if tmp_zip.exists() {
+        let _ = fs::remove_file(&tmp_zip);
+    }
+
+    let mut file = fs::File::create(&tmp_zip)
+        .map_err(|e| format!("创建临时下载文件失败: {}", e))?;
+    let mut stream = resp.bytes_stream();
+    let mut downloaded: u64 = 0;
+    let mut last_emit: u64 = 0;
+
+    while let Some(chunk_res) = stream.next().await {
+        let chunk = match chunk_res {
+            Ok(c) => c,
+            Err(e) => {
+                drop(file);
+                let _ = fs::remove_file(&tmp_zip);
+                return Err(format!("下载中断: {}", e));
+            }
+        };
+        if let Err(e) = file.write_all(&chunk) {
+            drop(file);
+            let _ = fs::remove_file(&tmp_zip);
+            return Err(format!("写入临时文件失败（请检查手机剩余空间）: {}", e));
+        }
+        downloaded += chunk.len() as u64;
+        if downloaded - last_emit >= 256 * 1024 || total_bytes == Some(downloaded) {
+            last_emit = downloaded;
+            let _ = app.emit(
+                "resources:download-progress",
+                DownloadProgressPayload {
+                    downloaded_bytes: downloaded,
+                    total_bytes,
+                },
+            );
+        }
+    }
+    let _ = file.flush();
+    drop(file);
+
+    let res = import_resources_zip_inner(&paths, &db, &tmp_zip).await;
+    let _ = fs::remove_file(&tmp_zip);
+    res
 }
 
 #[cfg(test)]

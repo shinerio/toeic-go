@@ -21,6 +21,7 @@ import { ListeningPlayer } from "../components/ListeningPlayer";
 import { PageImageViewer } from "../components/PageImageViewer";
 import { toast } from "../components/ui";
 import { api } from "../lib/api";
+import { useIsMobileLayout } from "../lib/platform";
 import type {
   MockAbortResultDto,
   MockReportDto,
@@ -107,12 +108,14 @@ export function MockRunnerPage({
   } | null>(null);
   const [mockAudioRate, setMockAudioRate] = useState(1.0);
 
+  const isMobile = useIsMobileLayout();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [leftView, setLeftView] = useState<"image" | "text">("image");
   const [leftPct, setLeftPct] = useState(50);
+  const [mobileSplitTab, setMobileSplitTab] = useState<"passage" | "questions">("questions");
 
   const draggingRef = useRef(false);
   const qStartRef = useRef<number>(Date.now());
@@ -841,21 +844,21 @@ export function MockRunnerPage({
   return (
     <div className="relative flex h-full flex-col">
       {/* Top Exam Bar */}
-      <header className="glass-chrome flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <header className="glass-chrome flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
           <button
             onClick={() => setExitModalOpen(true)}
-            className="btn-press flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            className="btn-press flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2 py-1 text-[12px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] sm:gap-1.5 sm:px-2.5"
             title="退出考场（可选择保存进度或强制退出）"
           >
             <LogOut size={13} />
-            <span>退出考场</span>
+            <span>{isMobile ? "退出" : "退出考场"}</span>
           </button>
-          <span className="truncate text-[13px] font-medium">{session.title}</span>
+          <span className="hidden truncate text-[13px] font-medium sm:inline">{session.title}</span>
         </div>
 
         {/* Center Stage Badge + Countdown */}
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           {isTwoStageExam && examStage && (
             <span
               style={
@@ -871,18 +874,26 @@ export function MockRunnerPage({
                       color: "var(--correct-fg)",
                     }
               }
-              className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11.5px] font-medium"
+              className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium sm:px-2 sm:text-[11.5px]"
             >
-              {examStage === "listening" ? <Headphones size={12} /> : <BookOpen size={12} />}
-              <span>{examStage === "listening" ? "第一阶段 · 听力 45m" : "第二阶段 · 阅读 75m"}</span>
+              {examStage === "listening" ? <Headphones size={11} /> : <BookOpen size={11} />}
+              <span>
+                {isMobile
+                  ? examStage === "listening"
+                    ? "听力"
+                    : "阅读"
+                  : examStage === "listening"
+                    ? "第一阶段 · 听力 45m"
+                    : "第二阶段 · 阅读 75m"}
+              </span>
             </span>
           )}
 
-          <span style={{ color: timerColor }} className="font-mono-num text-[17px] font-semibold">
+          <span style={{ color: timerColor }} className="font-mono-num text-[15px] font-semibold sm:text-[17px]">
             {formatMs(remainingMs)}
           </span>
 
-          <span className="font-mono-num text-[12px] text-[var(--text-secondary)]">
+          <span className="font-mono-num hidden text-[12px] text-[var(--text-secondary)] sm:inline">
             {isTwoStageExam && examStage === "listening"
               ? `听力 ${listeningAnswered}/${listeningQuestions.length}`
               : isTwoStageExam && examStage === "reading"
@@ -891,8 +902,8 @@ export function MockRunnerPage({
           </span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          {isPart67 && (currentQ.passage?.source_pages.length ?? 0) > 0 && (
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {!isMobile && isPart67 && (currentQ.passage?.source_pages.length ?? 0) > 0 && (
             <div className="flex items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5">
               <button
                 onClick={() => setLeftView("image")}
@@ -921,26 +932,26 @@ export function MockRunnerPage({
 
           <button
             onClick={() => setSheetOpen((v) => !v)}
-            className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2 py-1 text-[12px] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] sm:gap-1.5 sm:px-2.5"
           >
             <LayoutGrid size={13} />
-            <span>答题卡</span>
+            <span>{isMobile ? `${answeredCount}/${session.questions.length}` : "答题卡"}</span>
           </button>
 
           {isTwoStageExam && examStage === "listening" ? (
             <button
               onClick={() => setConfirmAdvanceStage(true)}
               style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
-              className="flex items-center gap-1 rounded-lg px-3 py-1 text-[12px] font-semibold"
+              className="flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] font-semibold sm:px-3"
             >
-              <span>进入阅读</span>
+              <span>{isMobile ? "阅读" : "进入阅读"}</span>
               <ArrowRight size={12} />
             </button>
           ) : (
             <button
               onClick={() => setConfirmSubmit(true)}
               style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
-              className="rounded-lg px-3 py-1 text-[12.5px] font-semibold"
+              className="rounded-lg px-2.5 py-1 text-[12px] font-semibold sm:px-3 sm:text-[12.5px]"
             >
               交卷
             </button>
@@ -983,55 +994,159 @@ export function MockRunnerPage({
 
       {/* Main Content */}
       {isSplit ? (
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div style={{ width: `${leftPct}%` }} className="h-full shrink-0 overflow-hidden">
-            {hasPart1Photo ? (
-              <PageImageViewer
-                imageFiles={currentQ.image_files}
-                filterMode={pageImgFilter}
-                onChangeFilter={onChangePageImgFilter}
-                isPhoto
-              />
-            ) : hasPart34Graphic && currentQ.passage ? (
-              <PageImageViewer
-                imageFiles={currentQ.passage.image_files}
-                filterMode={pageImgFilter}
-                onChangeFilter={onChangePageImgFilter}
-              />
-            ) : leftView === "image" && currentQ.passage ? (
-              <PageImageViewer
-                pages={currentQ.passage.source_pages}
-                filterMode={pageImgFilter}
-                onChangeFilter={onChangePageImgFilter}
-              />
-            ) : (
-              <div className="glass-reading selectable-text h-full overflow-y-auto whitespace-pre-wrap px-7 py-6 text-[15.5px] leading-[1.78]">
-                {currentQ.passage?.passage_md ?? ""}
+        isMobile ? (
+          hasPart1Photo ? (
+            <div className="safe-bottom flex-1 overflow-y-auto px-3.5 py-3">
+              <div className="mb-3 h-[240px] overflow-hidden rounded-xl border border-[var(--border-subtle)]">
+                <PageImageViewer
+                  imageFiles={currentQ.image_files}
+                  filterMode={pageImgFilter}
+                  onChangeFilter={onChangePageImgFilter}
+                  isPhoto
+                />
               </div>
-            )}
+              {questionPane}
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="glass-chrome flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-2">
+                <div className="grid flex-1 grid-cols-2 gap-1 rounded-lg bg-[var(--bg-subtle)] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setMobileSplitTab("passage")}
+                    style={{
+                      backgroundColor:
+                        mobileSplitTab === "passage" ? "var(--bg-elevated)" : "transparent",
+                      color:
+                        mobileSplitTab === "passage"
+                          ? "var(--text-primary)"
+                          : "var(--text-secondary)",
+                    }}
+                    className="rounded-md py-1.5 text-[12.5px] font-medium"
+                  >
+                    {hasPart34Graphic ? "题干图表" : "阅读材料"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobileSplitTab("questions")}
+                    style={{
+                      backgroundColor:
+                        mobileSplitTab === "questions" ? "var(--bg-elevated)" : "transparent",
+                      color:
+                        mobileSplitTab === "questions"
+                          ? "var(--text-primary)"
+                          : "var(--text-secondary)",
+                    }}
+                    className="rounded-md py-1.5 text-[12.5px] font-medium"
+                  >
+                    题目作答
+                  </button>
+                </div>
+
+                {mobileSplitTab === "passage" &&
+                  isPart67 &&
+                  (currentQ.passage?.source_pages.length ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setLeftView((v) => (v === "image" ? "text" : "image"))}
+                      className="btn-press flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--text-primary)]"
+                    >
+                      {leftView === "image" ? <FileText size={12} /> : <FileImage size={12} />}
+                      <span>{leftView === "image" ? "文本" : "页图"}</span>
+                    </button>
+                  )}
+              </div>
+
+              {mobileSplitTab === "passage" ? (
+                <div className="safe-bottom min-h-0 flex-1 overflow-hidden">
+                  {hasPart34Graphic && currentQ.passage ? (
+                    <PageImageViewer
+                      imageFiles={currentQ.passage.image_files}
+                      filterMode={pageImgFilter}
+                      onChangeFilter={onChangePageImgFilter}
+                    />
+                  ) : leftView === "image" && currentQ.passage ? (
+                    <PageImageViewer
+                      pages={currentQ.passage.source_pages}
+                      filterMode={pageImgFilter}
+                      onChangeFilter={onChangePageImgFilter}
+                    />
+                  ) : (
+                    <div className="glass-reading selectable-text h-full overflow-y-auto whitespace-pre-wrap px-4 py-4 text-[15px] leading-[1.78]">
+                      {currentQ.passage?.passage_md ?? ""}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="safe-bottom min-h-0 flex-1 overflow-y-auto px-3.5 py-3.5">
+                  {questionPane}
+                </div>
+              )}
+            </div>
+          )
+        ) : (
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            <div style={{ width: `${leftPct}%` }} className="h-full shrink-0 overflow-hidden">
+              {hasPart1Photo ? (
+                <PageImageViewer
+                  imageFiles={currentQ.image_files}
+                  filterMode={pageImgFilter}
+                  onChangeFilter={onChangePageImgFilter}
+                  isPhoto
+                />
+              ) : hasPart34Graphic && currentQ.passage ? (
+                <PageImageViewer
+                  imageFiles={currentQ.passage.image_files}
+                  filterMode={pageImgFilter}
+                  onChangeFilter={onChangePageImgFilter}
+                />
+              ) : leftView === "image" && currentQ.passage ? (
+                <PageImageViewer
+                  pages={currentQ.passage.source_pages}
+                  filterMode={pageImgFilter}
+                  onChangeFilter={onChangePageImgFilter}
+                />
+              ) : (
+                <div className="glass-reading selectable-text h-full overflow-y-auto whitespace-pre-wrap px-7 py-6 text-[15.5px] leading-[1.78]">
+                  {currentQ.passage?.passage_md ?? ""}
+                </div>
+              )}
+            </div>
+            <div
+              onMouseDown={() => {
+                draggingRef.current = true;
+              }}
+              className="w-1 shrink-0 cursor-col-resize bg-[var(--border-subtle)] hover:bg-[var(--border-strong)]"
+            />
+            <div className="min-w-0 flex-1 overflow-y-auto px-6 py-5">{questionPane}</div>
           </div>
-          <div
-            onMouseDown={() => {
-              draggingRef.current = true;
-            }}
-            className="w-1 shrink-0 cursor-col-resize bg-[var(--border-subtle)] hover:bg-[var(--border-strong)]"
-          />
-          <div className="min-w-0 flex-1 overflow-y-auto px-6 py-5">{questionPane}</div>
-        </div>
+        )
       ) : (
-        <div className="flex-1 overflow-y-auto px-6 py-6">
+        <div className="safe-bottom flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-6">
           <div className="mx-auto max-w-[780px]">{questionPane}</div>
         </div>
       )}
 
       {/* Answer Sheet Drawer */}
       {sheetOpen && (
-        <div
-          style={{
-            borderLeft: "1px solid var(--border-strong)",
-          }}
-          className="glass-drawer animate-slide-left fixed bottom-0 right-0 top-12 z-40 flex w-80 flex-col p-4"
-        >
+        <>
+          {isMobile && (
+            <div
+              onClick={() => setSheetOpen(false)}
+              className="glass-backdrop fixed inset-0 z-40"
+            />
+          )}
+          <div
+            style={{
+              borderLeft: isMobile ? undefined : "1px solid var(--border-strong)",
+              borderTop: isMobile ? "1px solid var(--border-strong)" : undefined,
+            }}
+            className={
+              isMobile
+                ? "glass-panel safe-bottom animate-slide-up fixed bottom-0 left-0 right-0 z-50 flex h-[72dvh] flex-col rounded-t-2xl p-4"
+                : "glass-drawer animate-slide-left fixed bottom-0 right-0 top-12 z-40 flex w-80 flex-col p-4"
+            }
+          >
           <div className="mb-3 flex items-center justify-between">
             <span className="text-[13.5px] font-semibold">模考答题卡</span>
             <span className="font-mono-num text-[11.5px] text-[var(--text-muted)]">
@@ -1087,7 +1202,8 @@ export function MockRunnerPage({
             <span className="text-[var(--guess-fg)]">琥珀: 标疑</span>
             <span>暗底: 未答</span>
           </div>
-        </div>
+          </div>
+        </>
       )}
 
       {/* Confirm Early Advance from Listening Stage -> Reading Stage */}

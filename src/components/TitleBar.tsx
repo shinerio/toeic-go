@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Search, Square, X } from "lucide-react";
-import { isMac, MOD_KEY_LABEL } from "../lib/platform";
+import { isIOS, isMacDesktop, MOD_KEY_LABEL, useIsMobileLayout } from "../lib/platform";
 
 interface TitleBarProps {
   contextLabel?: string;
@@ -14,9 +14,11 @@ export function TitleBar({
   showCommandTrigger = true,
   onOpenCommandPalette,
 }: TitleBarProps) {
+  const isMobile = useIsMobileLayout();
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
+    if (isIOS) return;
     let unlisten: (() => void) | undefined;
     try {
       const win = getCurrentWindow();
@@ -34,6 +36,51 @@ export function TitleBar({
     }
     return () => unlisten?.();
   }, []);
+
+  if (isMobile) {
+    return (
+      <div
+        style={{ borderBottom: "1px solid var(--border-subtle)" }}
+        className="glass-chrome safe-top safe-x shrink-0 select-none"
+      >
+        <div className="flex h-11 items-center justify-between px-3.5">
+          <div className="flex min-w-0 items-center gap-2 text-[13px] text-[var(--text-secondary)]">
+            <span
+              style={{
+                backgroundColor: "var(--accent-bg)",
+                color: "var(--accent-fg)",
+              }}
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] text-[11px] font-bold"
+            >
+              T
+            </span>
+            <span className="font-semibold tracking-tight text-[var(--text-primary)]">
+              TOEIC Go
+            </span>
+            {contextLabel && (
+              <>
+                <span className="text-[var(--text-muted)]">/</span>
+                <span className="truncate text-[12px] text-[var(--text-muted)]">
+                  {contextLabel}
+                </span>
+              </>
+            )}
+          </div>
+
+          {showCommandTrigger && onOpenCommandPalette && (
+            <button
+              type="button"
+              onClick={onOpenCommandPalette}
+              aria-label="快速搜索与跳转"
+              className="btn-press flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+            >
+              <Search size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   const handleMinimize = () => {
     try {
@@ -82,7 +129,7 @@ export function TitleBar({
         borderBottom: "1px solid var(--border-subtle)",
       }}
       className={`glass-chrome flex shrink-0 select-none items-center justify-between ${
-        isMac ? "h-[38px] pl-[78px] pr-3" : "h-9 pl-3 pr-0"
+        isMacDesktop ? "h-[38px] pl-[78px] pr-3" : "h-9 pl-3 pr-0"
       }`}
     >
       {/* Left app monogram + context */}
@@ -130,7 +177,7 @@ export function TitleBar({
       )}
 
       {/* Right window controls: Windows renders custom buttons; macOS uses native Overlay traffic lights on left */}
-      {isMac ? (
+      {isMacDesktop ? (
         <div data-tauri-drag-region className="h-full w-16 shrink-0" />
       ) : (
         <div className="flex h-full items-center">

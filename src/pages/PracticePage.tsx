@@ -22,6 +22,7 @@ import { ListeningPlayer } from "../components/ListeningPlayer";
 import { MarkdownView } from "../components/MarkdownView";
 import { PageImageViewer } from "../components/PageImageViewer";
 import { api } from "../lib/api";
+import { useIsMobileLayout } from "../lib/platform";
 import type {
   PageImgFilter,
   QuestionItemDto,
@@ -114,8 +115,10 @@ export function PracticePage({
   const lastAudioIdRef = useRef<string | null>(null);
 
   // Split pane state
+  const isMobile = useIsMobileLayout();
   const [leftView, setLeftView] = useState<"image" | "text">("image");
   const [leftPct, setLeftPct] = useState(50);
+  const [mobileSplitTab, setMobileSplitTab] = useState<"passage" | "questions">("questions");
   const draggingRef = useRef(false);
 
   // Timing
@@ -243,9 +246,12 @@ export function PracticePage({
     setTranscriptVisible(true);
     if (currentQ && (currentQ.part === 3 || currentQ.part === 4)) {
       setLeftView("text");
+      if (isMobile) {
+        setMobileSplitTab("passage");
+      }
     }
     setReplaySignal((n) => n + 1);
-  }, [currentQ]);
+  }, [currentQ, isMobile]);
 
   const handleToggleTranscriptShortcut = useCallback(() => {
     if (!transcriptVisible) {
@@ -1223,23 +1229,23 @@ export function PracticePage({
         onClose={() => setAiQuestionId(null)}
       />
       {/* Compact Zen Focus Header (44px) */}
-      <header className="glass-chrome flex h-11 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">
-        <div className="flex items-center gap-3">
+      <header className="glass-chrome flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <button
             onClick={onExit}
-            className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[12.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] sm:px-2"
           >
             <ArrowLeft size={14} />
             <span>退出</span>
           </button>
-          <span className="text-[13px] font-medium text-[var(--text-primary)]">
+          <span className="hidden truncate text-[13px] font-medium text-[var(--text-primary)] sm:inline">
             {session.title}
           </span>
         </div>
 
         {/* Center progress */}
-        <div className="flex items-center gap-3">
-          <div className="h-1 w-40 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="hidden h-1 w-40 overflow-hidden rounded-full bg-[var(--bg-subtle)] sm:block">
             <div
               style={{ width: `${progressPct}%`, backgroundColor: "var(--accent-bg)" }}
               className="h-full rounded-full transition-[width] duration-200"
@@ -1253,7 +1259,7 @@ export function PracticePage({
         </div>
 
         {/* Right controls */}
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           {isListening && (
             <button
               type="button"
@@ -1263,15 +1269,15 @@ export function PracticePage({
                 borderColor: listeningBlindRetry ? "var(--guess-border)" : "var(--border-subtle)",
                 color: listeningBlindRetry ? "var(--guess-fg)" : "var(--text-muted)",
               }}
-              className="btn-press flex items-center gap-1 rounded-md border px-2 py-1 text-[11.5px] font-medium"
+              className="btn-press flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium sm:text-[11.5px]"
               title="开启后听力答错不直接显示答案，支持盲听重听再选与手动揭晓"
             >
               <RotateCcw size={11.5} />
-              <span>{listeningBlindRetry ? "精听重听: 开" : "精听重听: 关"}</span>
+              <span>{isMobile ? (listeningBlindRetry ? "盲听开" : "盲听关") : listeningBlindRetry ? "精听重听: 开" : "精听重听: 关"}</span>
             </button>
           )}
 
-          {showLeftSwitcher && (
+          {!isMobile && showLeftSwitcher && (
             <div className="flex items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5">
               <button
                 onClick={() => setLeftView("image")}
@@ -1316,7 +1322,7 @@ export function PracticePage({
             </button>
           </div>
 
-          <span className="font-mono-num text-[12.5px] text-[var(--text-secondary)]">
+          <span className="font-mono-num text-[12px] text-[var(--text-secondary)] sm:text-[12.5px]">
             {formatSeconds(elapsedSessionSec)}
           </span>
         </div>
@@ -1324,60 +1330,132 @@ export function PracticePage({
 
       {/* Main Content Area */}
       {isSplit ? (
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div style={{ width: `${leftPct}%` }} className="h-full shrink-0 overflow-hidden">
-            {renderLeftPane()}
+        isMobile ? (
+          hasPart1Photo ? (
+            <div className="safe-bottom flex-1 overflow-y-auto px-3.5 py-3">
+              <div className="mb-3 h-[240px] overflow-hidden rounded-xl border border-[var(--border-subtle)]">
+                {renderLeftPane()}
+              </div>
+              {rightPaneContent}
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              {/* Mobile Reading/Listening Material <-> Questions Switcher */}
+              <div className="glass-chrome flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-2">
+                <div className="grid flex-1 grid-cols-2 gap-1 rounded-lg bg-[var(--bg-subtle)] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setMobileSplitTab("passage")}
+                    style={{
+                      backgroundColor:
+                        mobileSplitTab === "passage" ? "var(--bg-elevated)" : "transparent",
+                      color:
+                        mobileSplitTab === "passage"
+                          ? "var(--text-primary)"
+                          : "var(--text-secondary)",
+                    }}
+                    className="rounded-md py-1.5 text-[12.5px] font-medium"
+                  >
+                    {isPart34 ? "听力原文 / 图表" : "阅读材料"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobileSplitTab("questions")}
+                    style={{
+                      backgroundColor:
+                        mobileSplitTab === "questions" ? "var(--bg-elevated)" : "transparent",
+                      color:
+                        mobileSplitTab === "questions"
+                          ? "var(--text-primary)"
+                          : "var(--text-secondary)",
+                    }}
+                    className="rounded-md py-1.5 text-[12.5px] font-medium"
+                  >
+                    题目作答 ({groupAnsweredCount}/{groupQuestions.length})
+                  </button>
+                </div>
+
+                {mobileSplitTab === "passage" && showLeftSwitcher && (
+                  <button
+                    type="button"
+                    onClick={() => setLeftView((v) => (v === "image" ? "text" : "image"))}
+                    className="btn-press flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--text-primary)]"
+                  >
+                    {leftView === "image" ? <FileText size={12} /> : <FileImage size={12} />}
+                    <span>{leftView === "image" ? "纯文本" : isPart34 ? "图表" : "页图"}</span>
+                  </button>
+                )}
+              </div>
+
+              {mobileSplitTab === "passage" ? (
+                <div className="safe-bottom min-h-0 flex-1 overflow-hidden">
+                  {renderLeftPane()}
+                </div>
+              ) : (
+                <div className="safe-bottom min-h-0 flex-1 overflow-y-auto px-3.5 py-3.5">
+                  {rightPaneContent}
+                </div>
+              )}
+            </div>
+          )
+        ) : (
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            <div style={{ width: `${leftPct}%` }} className="h-full shrink-0 overflow-hidden">
+              {renderLeftPane()}
+            </div>
+            <div
+              onMouseDown={() => {
+                draggingRef.current = true;
+              }}
+              className="w-1 shrink-0 cursor-col-resize bg-[var(--border-subtle)] transition-colors hover:bg-[var(--border-strong)]"
+              title="左右拖动调整分屏宽度"
+            />
+            <div className="min-w-0 flex-1 overflow-y-auto px-6 py-5">{rightPaneContent}</div>
           </div>
-          <div
-            onMouseDown={() => {
-              draggingRef.current = true;
-            }}
-            className="w-1 shrink-0 cursor-col-resize bg-[var(--border-subtle)] transition-colors hover:bg-[var(--border-strong)]"
-            title="左右拖动调整分屏宽度"
-          />
-          <div className="min-w-0 flex-1 overflow-y-auto px-6 py-5">{rightPaneContent}</div>
-        </div>
+        )
       ) : (
-        <div className="flex-1 overflow-y-auto px-6 py-8">
+        <div className="safe-bottom flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-8">
           <div className="mx-auto max-w-[760px]">{rightPaneContent}</div>
         </div>
       )}
 
-      {/* Subtle Keyboard Hint Bar */}
-      <footer className="glass-chrome flex h-9 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] px-5 text-[11.5px] text-[var(--text-muted)]">
-        <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1.5">
-            <span className="kbd-cap">{currentQ.part === 2 ? "1-3" : "1-4"}</span> /{" "}
-            <span className="kbd-cap">{currentQ.part === 2 ? "A-C" : "A-D"}</span> 选答案
-          </span>
-          {isListening && (
-            <>
-              <span className="flex items-center gap-1.5">
-                <span className="kbd-cap">T</span> 显示原文并重播
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="kbd-cap">R</span> 重播
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="kbd-cap">P</span> 暂停/播
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="kbd-cap">[</span>/<span className="kbd-cap">]</span> 倍速
-              </span>
-            </>
-          )}
-          <span className="flex items-center gap-1.5">
-            <span className="kbd-cap">M</span> 标蒙对
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="kbd-cap">E</span> 解析
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="kbd-cap">Enter</span> {isMultiGroup ? "下一段" : "下一题"}
-          </span>
-        </div>
-        <span className="font-mono-num">Esc 退出</span>
-      </footer>
+      {/* Subtle Keyboard Hint Bar (Desktop only) */}
+      {!isMobile && (
+        <footer className="glass-chrome flex h-9 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] px-5 text-[11.5px] text-[var(--text-muted)]">
+          <div className="flex items-center gap-4">
+            <span className="flex items-center gap-1.5">
+              <span className="kbd-cap">{currentQ.part === 2 ? "1-3" : "1-4"}</span> /{" "}
+              <span className="kbd-cap">{currentQ.part === 2 ? "A-C" : "A-D"}</span> 选答案
+            </span>
+            {isListening && (
+              <>
+                <span className="flex items-center gap-1.5">
+                  <span className="kbd-cap">T</span> 显示原文并重播
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="kbd-cap">R</span> 重播
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="kbd-cap">P</span> 暂停/播
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="kbd-cap">[</span>/<span className="kbd-cap">]</span> 倍速
+                </span>
+              </>
+            )}
+            <span className="flex items-center gap-1.5">
+              <span className="kbd-cap">M</span> 标蒙对
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="kbd-cap">E</span> 解析
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="kbd-cap">Enter</span> {isMultiGroup ? "下一段" : "下一题"}
+            </span>
+          </div>
+          <span className="font-mono-num">Esc 退出</span>
+        </footer>
+      )}
     </div>
   );
 }

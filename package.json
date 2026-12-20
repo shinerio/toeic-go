@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "dev:mac": "tauri dev --config src-tauri/tauri.macos.conf.json",
-    "build:mac": "tauri build --config src-tauri/tauri.macos.conf.json"
+    "build:mac": "tauri build --config src-tauri/tauri.macos.conf.json",
+    "dev:ios": "tauri ios dev",
+    "build:ios:sidestore": "bash scripts/build_ios_sidestore.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.5.0",

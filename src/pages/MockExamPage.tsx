@@ -127,9 +127,9 @@ export function MockExamPage({
     });
 
     return (
-      <div className="h-full overflow-y-auto px-8 py-7">
+      <div className="h-full overflow-y-auto px-4 py-4 sm:px-8 sm:py-7">
         <div className="mx-auto max-w-4xl space-y-6">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <button
               onClick={() => {
                 setAbortResult(null);
@@ -153,7 +153,7 @@ export function MockExamPage({
             <div className="text-[12.5px] text-[var(--text-secondary)]">
               {abortResult.title}（已强制退出 · 仅统计已作答题目）
             </div>
-            <div className="mt-4 grid grid-cols-4 gap-4">
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
               <div>
                 <div className="text-[12px] text-[var(--text-muted)]">已作答题数</div>
                 <div className="font-mono-num mt-1 text-3xl font-bold">
@@ -331,9 +331,9 @@ export function MockExamPage({
         : "阅读预估分 (5–495)";
 
     return (
-      <div className="h-full overflow-y-auto px-8 py-7">
+      <div className="h-full overflow-y-auto px-4 py-4 sm:px-8 sm:py-7">
         <div className="mx-auto max-w-4xl space-y-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               onClick={() => {
                 setReport(null);
@@ -362,7 +362,7 @@ export function MockExamPage({
           {/* Score Hero */}
           <div className="surface-card rounded-2xl p-6">
             <div className="text-[12.5px] text-[var(--text-secondary)]">{report.title}</div>
-            <div className="mt-4 grid grid-cols-4 gap-4">
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
               <div>
                 <div className="text-[12px] text-[var(--text-muted)]">{scoreTitle}</div>
                 <div className="font-mono-num mt-1 text-3xl font-bold">{report.score_est}</div>
@@ -474,7 +474,7 @@ export function MockExamPage({
   const completed = sessions.filter((s) => s.status === "completed");
 
   return (
-    <div className="h-full overflow-y-auto px-8 py-7">
+    <div className="h-full overflow-y-auto px-4 py-4 sm:px-8 sm:py-7">
       <div className="mx-auto max-w-5xl space-y-6">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight">全真与迷你模考</h1>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { OS_NAME, TRAY_NAME } from "../lib/platform";
+import { isIOS, OS_NAME, TRAY_NAME, useIsMobileLayout } from "../lib/platform";
 import {
   Bell,
   Check,
@@ -9,9 +9,11 @@ import {
   FolderArchive,
   FolderOpen,
   GitBranch,
+  Globe,
   Headphones,
   Loader2,
   Plus,
+  RefreshCw,
   Save,
   SlidersHorizontal,
   Sparkles,
@@ -30,6 +32,7 @@ import { api } from "../lib/api";
 import type {
   AppOverview,
   GistBackupResultDto,
+  InboxZipDto,
   PageImgFilter,
   ReminderRuleDto,
   ResourceStatusDto,
@@ -116,7 +119,8 @@ export function SettingsPage({
   onChangeWordSelectAutoPronounce,
   onResourcesImported,
 }: SettingsPageProps) {
-  const [section, setSection] = useState<SettingsSection>("reminders");
+  const isMobile = useIsMobileLayout();
+  const [section, setSection] = useState<SettingsSection>(isIOS ? "sync" : "reminders");
   const [goalInput, setGoalInput] = useState(String(dailyGoal));
 
   // Close-to-tray, autostart & mute-after-goal
@@ -145,6 +149,8 @@ export function SettingsPage({
   const [resStatus, setResStatus] = useState<ResourceStatusDto | null>(null);
   const [resImporting, setResImporting] = useState(false);
   const [resMsg, setResMsg] = useState<string | null>(null);
+  const [inboxZips, setInboxZips] = useState<InboxZipDto[]>([]);
+  const [resUrl, setResUrl] = useState("");
 
   // Git / GitHub Gist Cloud Auto-Backup
   const [gistToken, setGistToken] = useState("");
@@ -414,8 +420,61 @@ export function SettingsPage({
     }
   };
 
+  const handleScanInbox = async () => {
+    try {
+      const list = await api.listInboxZips();
+      setInboxZips(list);
+      if (list.length === 0) {
+        toast.info("暂未在 TOEIC Go 文件夹中发现 .zip 素材包");
+      }
+    } catch (e) {
+      toast.error(String(e));
+    }
+  };
+
+  const handleImportZipPath = async (zipPath: string) => {
+    setResMsg("正在校验并覆盖素材包，请稍候…");
+    setResImporting(true);
+    try {
+      const next = await api.importResourcesZip(zipPath);
+      setResStatus(next);
+      await onResourcesImported();
+      setResMsg(
+        `导入成功（${next.has_listening ? "听力+阅读完整包" : "仅阅读轻量包"}）：${next.question_count} 题 · ${next.guide_count} 篇手册 · ${next.image_count} 张配图${next.audio_count > 0 ? ` · ${next.audio_count} 段音频` : ""}`
+      );
+      toast.success("离线素材包导入覆盖完成");
+    } catch (e) {
+      setResMsg(`导入失败：${String(e)}`);
+      toast.error(String(e));
+    } finally {
+      setResImporting(false);
+    }
+  };
+
+  const handleImportFromUrl = async () => {
+    if (!resUrl.trim()) return;
+    setResMsg("正在下载并校验素材包，请保持 App 在前台…");
+    setResImporting(true);
+    try {
+      const next = await api.importResourcesFromUrl(resUrl.trim());
+      setResStatus(next);
+      await onResourcesImported();
+      setResMsg(
+        `导入成功（${next.has_listening ? "听力+阅读完整包" : "仅阅读轻量包"}）：${next.question_count} 题 · ${next.guide_count} 篇手册 · ${next.image_count} 张配图${next.audio_count > 0 ? ` · ${next.audio_count} 段音频` : ""}`
+      );
+      toast.success("离线素材包下载导入完成");
+    } catch (e) {
+      setResMsg(`导入失败：${String(e)}`);
+      toast.error(String(e));
+    } finally {
+      setResImporting(false);
+    }
+  };
+
   const navSections: { id: SettingsSection; label: string; desc: string; icon: typeof Bell }[] = [
-    { id: "reminders", label: "定时促学", desc: "自启 · 托盘 · 混合出题", icon: Bell },
+    ...(!isIOS
+      ? [{ id: "reminders" as SettingsSection, label: "定时促学", desc: "自启 · 托盘 · 混合出题", icon: Bell }]
+      : []),
     { id: "audio", label: "听力与朗读", desc: "闪卡播音 · 倍速 · 科目", icon: Volume2 },
     { id: "ai", label: "AI 私教接口", desc: "OpenAI 兼容流式讲解", icon: Sparkles },
     { id: "sync", label: "云备份与素材", desc: "Git Gist · 素材包导入", icon: GitBranch },
@@ -423,16 +482,10 @@ export function SettingsPage({
   ];
 
   return (
-    <div className="flex h-full overflow-hidden">
-      {/* Left Settings Category Rail */}
-      <aside className="glass-chrome w-56 shrink-0 border-r border-[var(--border-subtle)] px-4 py-6">
-        <div className="px-2 pb-4">
-          <h1 className="text-[18px] font-semibold tracking-tight">设置中心</h1>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
-            配置保存在本地 data/user.db
-          </p>
-        </div>
-        <nav className="space-y-1">
+    <div className={isMobile ? "flex h-full flex-col overflow-hidden" : "flex h-full overflow-hidden"}>
+      {/* Left Settings Category Rail (Desktop) / Top Scrollable Tabs (Mobile) */}
+      {isMobile ? (
+        <div className="glass-chrome flex shrink-0 gap-1.5 overflow-x-auto border-b border-[var(--border-subtle)] px-3 py-2.5">
           {navSections.map((item) => {
             const Icon = item.icon;
             const active = section === item.id;
@@ -442,27 +495,58 @@ export function SettingsPage({
                 type="button"
                 onClick={() => setSection(item.id)}
                 style={{
-                  backgroundColor: active ? "var(--bg-elevated)" : "transparent",
-                  borderColor: active ? "var(--border-strong)" : "transparent",
-                  color: active ? "var(--text-primary)" : "var(--text-secondary)",
+                  backgroundColor: active ? "var(--accent-bg)" : "var(--bg-surface)",
+                  color: active ? "var(--accent-fg)" : "var(--text-secondary)",
+                  borderColor: active ? "var(--accent-bg)" : "var(--border-subtle)",
                 }}
-                className="btn-press flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+                className="btn-press flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12.5px] font-medium"
               >
-                <Icon size={15} strokeWidth={1.7} className="mt-0.5 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-[13px] font-medium leading-tight">{item.label}</div>
-                  <div className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
-                    {item.desc}
-                  </div>
-                </div>
+                <Icon size={13.5} />
+                <span>{item.label}</span>
               </button>
             );
           })}
-        </nav>
-      </aside>
+        </div>
+      ) : (
+        <aside className="glass-chrome w-56 shrink-0 border-r border-[var(--border-subtle)] px-4 py-6">
+          <div className="px-2 pb-4">
+            <h1 className="text-[18px] font-semibold tracking-tight">设置中心</h1>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
+              配置保存在本地 data/user.db
+            </p>
+          </div>
+          <nav className="space-y-1">
+            {navSections.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSection(item.id)}
+                  style={{
+                    backgroundColor: active ? "var(--bg-elevated)" : "transparent",
+                    borderColor: active ? "var(--border-strong)" : "transparent",
+                    color: active ? "var(--text-primary)" : "var(--text-secondary)",
+                  }}
+                  className="btn-press flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+                >
+                  <Icon size={15} strokeWidth={1.7} className="mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium leading-tight">{item.label}</div>
+                    <div className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+                      {item.desc}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+      )}
 
       {/* Right Focused Panel */}
-      <div className="flex-1 overflow-y-auto px-8 py-7">
+      <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-8 sm:py-7">
         <div key={section} className="animate-fade-up mx-auto max-w-2xl space-y-5 pb-10">
           {/* 1. Reminders & Startup */}
           {section === "reminders" && (
@@ -1089,21 +1173,85 @@ export function SettingsPage({
                       </span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    disabled={resImporting}
-                    onClick={() => void handleImportResources()}
-                    style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
-                    className="btn-press flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12px] font-semibold disabled:opacity-50"
-                  >
-                    {resImporting ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <Upload size={13} />
-                    )}
-                    <span>{resImporting ? "导入覆盖中…" : "选择 zip 导入/切换"}</span>
-                  </button>
+                  {!isIOS && (
+                    <button
+                      type="button"
+                      disabled={resImporting}
+                      onClick={() => void handleImportResources()}
+                      style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                      className="btn-press flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12px] font-semibold disabled:opacity-50"
+                    >
+                      {resImporting ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Upload size={13} />
+                      )}
+                      <span>{resImporting ? "导入覆盖中…" : "选择 zip 导入/切换"}</span>
+                    </button>
+                  )}
                 </div>
+
+                {isIOS && (
+                  <div className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12.5px] font-medium">
+                        扫描「文件 → TOEIC Go」目录中的 .zip
+                      </span>
+                      <button
+                        type="button"
+                        disabled={resImporting}
+                        onClick={() => void handleScanInbox()}
+                        className="btn-press inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] text-[var(--text-secondary)]"
+                      >
+                        <RefreshCw size={12} />
+                        <span>扫描</span>
+                      </button>
+                    </div>
+                    {inboxZips.length > 0 && (
+                      <div className="space-y-1.5">
+                        {inboxZips.map((z) => (
+                          <div
+                            key={z.path}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5"
+                          >
+                            <span className="truncate text-[12px] font-medium">{z.name}</span>
+                            <button
+                              type="button"
+                              disabled={resImporting}
+                              onClick={() => void handleImportZipPath(z.path)}
+                              style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                              className="btn-press shrink-0 rounded-md px-2.5 py-1 text-[11.5px] font-semibold disabled:opacity-45"
+                            >
+                              覆盖导入
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-2.5 sm:flex-row">
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5">
+                        <Globe size={13} className="shrink-0 text-[var(--text-muted)]" />
+                        <input
+                          type="url"
+                          value={resUrl}
+                          onChange={(e) => setResUrl(e.target.value)}
+                          placeholder="输入局域网 / URL 直链下载素材包…"
+                          className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={resImporting || !resUrl.trim()}
+                        onClick={() => void handleImportFromUrl()}
+                        style={{ backgroundColor: "var(--accent-bg)", color: "var(--accent-fg)" }}
+                        className="btn-press flex shrink-0 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-[12px] font-semibold disabled:opacity-45"
+                      >
+                        <Download size={12.5} />
+                        <span>下载覆盖</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {resStatus && (
                   <div className="font-mono-num rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[12px] text-[var(--text-secondary)]">

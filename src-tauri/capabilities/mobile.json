@@ -1,0 +1,9 @@
+{
+  "identifier": "mobile",
+  "description": "Mobile capability for TOEIC Go iOS main webview",
+  "platforms": ["iOS", "android"],
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

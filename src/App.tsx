@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { CommandPalette } from "./components/CommandPalette";
+import { MobileTabBar } from "./components/MobileTabBar";
 import { ResourceSetupScreen } from "./components/ResourceSetupScreen";
 import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { ToastContainer, toast } from "./components/ui";
 import { WordSelectionPopover } from "./components/WordSelectionPopover";
 import { api } from "./lib/api";
+import { useIsMobileLayout } from "./lib/platform";
 import type {
   AppOverview,
   CategoryStat,
@@ -40,6 +42,7 @@ export default function App() {
     return <ReminderPopupPage />;
   }
 
+  const isMobile = useIsMobileLayout();
   const [activeTab, setActiveTab] = useState<NavTab>("home");
   const [collapsed, setCollapsed] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>("dark");
@@ -416,19 +419,21 @@ export default function App() {
           autoPronounce={wordSelectAutoPronounce}
           onAdded={() => void refreshData()}
         />
-        <Sidebar
-          activeTab={activeTab}
-          onSelectTab={setActiveTab}
-          collapsed={collapsed}
-          onToggleCollapse={() => setCollapsed((c) => !c)}
-          theme={theme}
-          onToggleTheme={() => void handleChangeTheme(theme === "dark" ? "light" : "dark")}
-          wrongCount={overview?.wrong_unmastered ?? 0}
-          vocabCount={overview?.vocab_unmastered ?? 0}
-          todayDone={overview?.today_done ?? 0}
-          dailyGoal={overview?.daily_goal ?? 20}
-          showListening={showListening}
-        />
+        {!isMobile && (
+          <Sidebar
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            collapsed={collapsed}
+            onToggleCollapse={() => setCollapsed((c) => !c)}
+            theme={theme}
+            onToggleTheme={() => void handleChangeTheme(theme === "dark" ? "light" : "dark")}
+            wrongCount={overview?.wrong_unmastered ?? 0}
+            vocabCount={overview?.vocab_unmastered ?? 0}
+            todayDone={overview?.today_done ?? 0}
+            dailyGoal={overview?.daily_goal ?? 20}
+            showListening={showListening}
+          />
+        )}
 
         <main className="relative min-w-0 flex-1 overflow-hidden">
           {activeTab === "home" && (
@@ -514,6 +519,20 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {isMobile && (
+        <MobileTabBar
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          theme={theme}
+          onToggleTheme={() => void handleChangeTheme(theme === "dark" ? "light" : "dark")}
+          wrongCount={overview?.wrong_unmastered ?? 0}
+          vocabCount={overview?.vocab_unmastered ?? 0}
+          todayDone={overview?.today_done ?? 0}
+          dailyGoal={overview?.daily_goal ?? 20}
+          showListening={showListening}
+        />
+      )}
 
       <CommandPalette
         open={cmdOpen}

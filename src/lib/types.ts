@@ -374,6 +374,12 @@ export interface GistRestoreResultDto {
   summary: string;
 }
 
+export interface InboxZipDto {
+  name: string;
+  path: string;
+  size_bytes: number;
+}
+
 export interface UserNoteDto {
   id: number;
   title: string;

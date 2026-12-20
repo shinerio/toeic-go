@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TOEIC Go",
+  "identifier": "local.toeic.go",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "TOEIC Go",
+        "backgroundColor": "#141413"
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/128x128@2x.png",
+      "icons/128x128.png",
+      "icons/32x32.png"
+    ],
+    "iOS": {
+      "minimumSystemVersion": "15.0"
+    }
+  }
+}

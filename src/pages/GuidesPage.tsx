@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, RotateCcw, Search, X } from "lucide-react";
+import { ArrowLeft, Check, RotateCcw, Search, X } from "lucide-react";
 import { MarkdownView } from "../components/MarkdownView";
 import { api } from "../lib/api";
+import { useIsMobileLayout } from "../lib/platform";
 import type { GuideEntry } from "../lib/types";
 
 function GuideProgressRing({
@@ -75,8 +76,10 @@ function GuideProgressRing({
 }
 
 export function GuidesPage() {
+  const isMobile = useIsMobileLayout();
   const [guides, setGuides] = useState<GuideEntry[]>([]);
   const [activeFile, setActiveFile] = useState<string>("");
+  const [mobileShowReader, setMobileShowReader] = useState(false);
   const [loadedFile, setLoadedFile] = useState<string>("");
   const [content, setContent] = useState<string>("");
   const [query, setQuery] = useState("");
@@ -237,10 +240,14 @@ export function GuidesPage() {
   );
 
   const handleSelectGuide = (file: string) => {
-    if (file === activeFile) return;
+    if (file === activeFile) {
+      if (isMobile) setMobileShowReader(true);
+      return;
+    }
     flushPendingSave();
     setActiveFile(file);
     setQuery("");
+    if (isMobile) setMobileShowReader(true);
   };
 
   const handleScroll = () => {
@@ -312,14 +319,20 @@ export function GuidesPage() {
   const activePct = Math.round((activeGuide?.progress ?? 0) * 100);
   const overallPct = guides.length > 0 ? Math.round((completedCount / guides.length) * 100) : 0;
 
+  const showIndexPane = !isMobile || !mobileShowReader;
+  const showReaderPane = !isMobile || mobileShowReader;
+
   return (
     <div className="flex h-full overflow-hidden">
       {/* Left Document Index */}
+      {showIndexPane && (
       <aside
         style={{
-          borderRight: "1px solid var(--border-subtle)",
+          borderRight: isMobile ? undefined : "1px solid var(--border-subtle)",
         }}
-        className="glass-chrome flex w-64 shrink-0 flex-col overflow-y-auto p-3.5"
+        className={`glass-chrome flex shrink-0 flex-col overflow-y-auto p-3.5 ${
+          isMobile ? "w-full" : "w-64"
+        }`}
       >
         <div className="mb-3 px-2">
           <div className="flex items-center justify-between">
@@ -414,15 +427,26 @@ export function GuidesPage() {
           })}
         </div>
       </aside>
+      )}
 
       {/* Right Rendered Markdown Reader */}
+      {showReaderPane && (
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="glass-chrome flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-6">
+        <div className="glass-chrome flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-2 sm:h-12 sm:flex-nowrap sm:gap-3 sm:px-6 sm:py-0">
           <div className="flex min-w-0 items-center gap-2">
+            {isMobile && (
+              <button
+                type="button"
+                onClick={() => setMobileShowReader(false)}
+                className="btn-press flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)]"
+              >
+                <ArrowLeft size={15} />
+              </button>
+            )}
             <span className="truncate text-[14px] font-semibold">
               {activeGuide?.title ?? "速查手册"}
             </span>
-            {activeGuide?.group && (
+            {!isMobile && activeGuide?.group && (
               <span className="shrink-0 rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]">
                 {activeGuide.group}
               </span>
@@ -493,7 +517,7 @@ export function GuidesPage() {
               </div>
             )}
 
-            <div className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1">
+            <div className="hidden items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 sm:flex">
               <Search size={13} className="text-[var(--text-muted)]" />
               <input
                 value={query}
@@ -517,9 +541,9 @@ export function GuidesPage() {
           ref={scrollContainerRef}
           onScroll={handleScroll}
           onWheel={handleWheel}
-          className="flex-1 overflow-y-auto px-8 py-6"
+          className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-8 sm:py-6"
         >
-          <div className="glass-reading mx-auto mb-10 max-w-3xl rounded-2xl border border-[var(--border-subtle)] px-8 py-7">
+          <div className="glass-reading mx-auto mb-10 max-w-3xl rounded-2xl border border-[var(--border-subtle)] px-4 py-5 sm:px-8 sm:py-7">
             {displayMarkdown ? (
               <MarkdownView content={displayMarkdown} />
             ) : (
@@ -530,6 +554,7 @@ export function GuidesPage() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

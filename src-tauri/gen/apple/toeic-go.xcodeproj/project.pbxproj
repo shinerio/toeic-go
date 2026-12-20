@@ -1,0 +1,492 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		200213EA6D8454CB7FEF891A /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C56B5B18B2DCC9C2C034F511 /* WebKit.framework */; };
+		2948D015DC29A60D98C8F297 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6B20C03E9981ACE2EC00622E /* MetalKit.framework */; };
+		33B18F84AD07E8AC32790F40 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ED3B6BD351A6899E869C054B /* Metal.framework */; };
+		513E6C85DEB2030015410B1A /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8E30AB24E01D6677A96D2797 /* CoreGraphics.framework */; };
+		605A555A65663D62D2CC34CB /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = ACB2AFAE5521E471229174C1 /* LaunchScreen.storyboard */; };
+		6BF4B251C75BFDA6C85E8957 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 0F8BABD1019364095F2E62A7 /* libapp.a */; };
+		7BA6D67DAC620A5FE007DBBD /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4C25D3345DDA3F902B6FE77E /* Security.framework */; };
+		AC9B265E09DBA7495AC2CBB3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C2D11FB5D1672B3478E01F /* Assets.xcassets */; };
+		C8E4FA9F47AA07074BDC4BDA /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 1826ABD4A0D2565DF73E9CCA /* assets */; };
+		D4983DA0F315FEEE9BAAE4D6 /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = D2467A721DFCF29B501B41A0 /* main.mm */; };
+		DA385C5F104BDFF13564E332 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A3E3B72A11247D9125AAC4F1 /* UIKit.framework */; };
+		DBE32C39009D8A1B4759BEAA /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 201CB5041B85F850F0E967C7 /* QuartzCore.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0F8BABD1019364095F2E62A7 /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
+		1826ABD4A0D2565DF73E9CCA /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
+		1F82FF133973DE872F03F932 /* backup.rs */ = {isa = PBXFileReference; path = backup.rs; sourceTree = "<group>"; };
+		201CB5041B85F850F0E967C7 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		23476A7541B0593A193C7E9A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		35069355D610D31C536868F1 /* db.rs */ = {isa = PBXFileReference; path = db.rs; sourceTree = "<group>"; };
+		3C8B32FD74F8DEB41E6E229B /* commands.rs */ = {isa = PBXFileReference; path = commands.rs; sourceTree = "<group>"; };
+		4C25D3345DDA3F902B6FE77E /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		5D5117768A6E6907965C5CD7 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
+		6B20C03E9981ACE2EC00622E /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
+		76D384C9263F72965B906746 /* paths.rs */ = {isa = PBXFileReference; path = paths.rs; sourceTree = "<group>"; };
+		8E30AB24E01D6677A96D2797 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		97C2D11FB5D1672B3478E01F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A3E3B72A11247D9125AAC4F1 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+		ACB2AFAE5521E471229174C1 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		C46BB130365F2906C3414E9E /* toeic-go_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "toeic-go_iOS.entitlements"; sourceTree = "<group>"; };
+		C56B5B18B2DCC9C2C034F511 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+		D13E46022FB32EAA0B4556D1 /* resources.rs */ = {isa = PBXFileReference; path = resources.rs; sourceTree = "<group>"; };
+		D2467A721DFCF29B501B41A0 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
+		D3C3158A6BB9041D794192E9 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
+		D3CF8A7DE4DBB2078DBD1153 /* toeic-go_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "toeic-go_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		D8D4CFC0C1384C334569DF14 /* ai.rs */ = {isa = PBXFileReference; path = ai.rs; sourceTree = "<group>"; };
+		E832FE10DDC6E8924F5F657F /* dict.rs */ = {isa = PBXFileReference; path = dict.rs; sourceTree = "<group>"; };
+		ED3B6BD351A6899E869C054B /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		F76AED8B03EE99BD1F26ED42 /* reminder.rs */ = {isa = PBXFileReference; path = reminder.rs; sourceTree = "<group>"; };
+		F94314A694E5BADF17F35329 /* audio_remux.rs */ = {isa = PBXFileReference; path = audio_remux.rs; sourceTree = "<group>"; };
+		FD4B3DA467D0E44EFF06EF7C /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		FB9EA753A2CC600D42DE9497 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6BF4B251C75BFDA6C85E8957 /* libapp.a in Frameworks */,
+				513E6C85DEB2030015410B1A /* CoreGraphics.framework in Frameworks */,
+				33B18F84AD07E8AC32790F40 /* Metal.framework in Frameworks */,
+				2948D015DC29A60D98C8F297 /* MetalKit.framework in Frameworks */,
+				DBE32C39009D8A1B4759BEAA /* QuartzCore.framework in Frameworks */,
+				7BA6D67DAC620A5FE007DBBD /* Security.framework in Frameworks */,
+				DA385C5F104BDFF13564E332 /* UIKit.framework in Frameworks */,
+				200213EA6D8454CB7FEF891A /* WebKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0BD758E16430BFF8AFD09F50 /* toeic-go */ = {
+			isa = PBXGroup;
+			children = (
+				D2467A721DFCF29B501B41A0 /* main.mm */,
+				F8F99F94997530DD47681CB1 /* bindings */,
+			);
+			path = "toeic-go";
+			sourceTree = "<group>";
+		};
+		4863DA9496BDAB9A7C8D36DC /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				0BD758E16430BFF8AFD09F50 /* toeic-go */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		5D983EFE6C867DF55D919749 = {
+			isa = PBXGroup;
+			children = (
+				1826ABD4A0D2565DF73E9CCA /* assets */,
+				97C2D11FB5D1672B3478E01F /* Assets.xcassets */,
+				ACB2AFAE5521E471229174C1 /* LaunchScreen.storyboard */,
+				BE2CF8D6743BC8B02080A038 /* Externals */,
+				4863DA9496BDAB9A7C8D36DC /* Sources */,
+				799FC8902AA55FEBDEC9DA12 /* src */,
+				C1DAB763A6D53FC021220938 /* toeic-go_iOS */,
+				E74FD439E875031FB9CD9D1B /* Frameworks */,
+				6F74168ECCC350701FCF24D4 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		6F74168ECCC350701FCF24D4 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D3CF8A7DE4DBB2078DBD1153 /* toeic-go_iOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		799FC8902AA55FEBDEC9DA12 /* src */ = {
+			isa = PBXGroup;
+			children = (
+				D8D4CFC0C1384C334569DF14 /* ai.rs */,
+				F94314A694E5BADF17F35329 /* audio_remux.rs */,
+				1F82FF133973DE872F03F932 /* backup.rs */,
+				3C8B32FD74F8DEB41E6E229B /* commands.rs */,
+				35069355D610D31C536868F1 /* db.rs */,
+				E832FE10DDC6E8924F5F657F /* dict.rs */,
+				D3C3158A6BB9041D794192E9 /* lib.rs */,
+				5D5117768A6E6907965C5CD7 /* main.rs */,
+				76D384C9263F72965B906746 /* paths.rs */,
+				F76AED8B03EE99BD1F26ED42 /* reminder.rs */,
+				D13E46022FB32EAA0B4556D1 /* resources.rs */,
+			);
+			name = src;
+			path = ../../src;
+			sourceTree = "<group>";
+		};
+		BE2CF8D6743BC8B02080A038 /* Externals */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = Externals;
+			sourceTree = "<group>";
+		};
+		C1DAB763A6D53FC021220938 /* toeic-go_iOS */ = {
+			isa = PBXGroup;
+			children = (
+				23476A7541B0593A193C7E9A /* Info.plist */,
+				C46BB130365F2906C3414E9E /* toeic-go_iOS.entitlements */,
+			);
+			path = "toeic-go_iOS";
+			sourceTree = "<group>";
+		};
+		E74FD439E875031FB9CD9D1B /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				8E30AB24E01D6677A96D2797 /* CoreGraphics.framework */,
+				0F8BABD1019364095F2E62A7 /* libapp.a */,
+				ED3B6BD351A6899E869C054B /* Metal.framework */,
+				6B20C03E9981ACE2EC00622E /* MetalKit.framework */,
+				201CB5041B85F850F0E967C7 /* QuartzCore.framework */,
+				4C25D3345DDA3F902B6FE77E /* Security.framework */,
+				A3E3B72A11247D9125AAC4F1 /* UIKit.framework */,
+				C56B5B18B2DCC9C2C034F511 /* WebKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		F8F99F94997530DD47681CB1 /* bindings */ = {
+			isa = PBXGroup;
+			children = (
+				FD4B3DA467D0E44EFF06EF7C /* bindings.h */,
+			);
+			path = bindings;
+			sourceTree = "<group>";
+		};
+		"TEMP_36A23FDD-A41B-4C52-AFCC-C35F42490A9F" /* x86_64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = x86_64;
+			sourceTree = "<group>";
+		};
+		"TEMP_3B4EE35E-0222-42A8-BD43-152452744B5F" /* arm64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = arm64;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C96E2F483437F748B595634B /* toeic-go_iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3D3CE68BCCB1CDAB28E03B02 /* Build configuration list for PBXNativeTarget "toeic-go_iOS" */;
+			buildPhases = (
+				BBE895586728DDFDCA9F4222 /* Build Rust Code */,
+				7EC952B3650104D4C60CD5D5 /* Sources */,
+				C04CCA8BE100248C72665EDC /* Resources */,
+				FB9EA753A2CC600D42DE9497 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "toeic-go_iOS";
+			packageProductDependencies = (
+			);
+			productName = "toeic-go_iOS";
+			productReference = D3CF8A7DE4DBB2078DBD1153 /* toeic-go_iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0518F397F7DBCF72DC2104B4 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 483D31FDB554DFE97F7BC5F6 /* Build configuration list for PBXProject "toeic-go" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 5D983EFE6C867DF55D919749;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 6F74168ECCC350701FCF24D4 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				C96E2F483437F748B595634B /* toeic-go_iOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C04CCA8BE100248C72665EDC /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC9B265E09DBA7495AC2CBB3 /* Assets.xcassets in Resources */,
+				605A555A65663D62D2CC34CB /* LaunchScreen.storyboard in Resources */,
+				C8E4FA9F47AA07074BDC4BDA /* assets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		BBE895586728DDFDCA9F4222 /* Build Rust Code */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust Code";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a",
+				"$(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"${TOEIC_SKIP_TAURI_SCRIPT:-0}\" = \"1\" ]; then\n  echo \"Skipping tauri ios xcode-script (using prebuilt libapp.a)\"\n  exit 0\nfi\nnpm run -- tauri ios xcode-script -v --platform \"${PLATFORM_DISPLAY_NAME:?}\" --sdk-root \"${SDKROOT:?}\" --framework-search-paths \"${FRAMEWORK_SEARCH_PATHS:?}\" --header-search-paths \"${HEADER_SEARCH_PATHS:?}\" --gcc-preprocessor-definitions \"${GCC_PREPROCESSOR_DEFINITIONS:-}\" --configuration \"${CONFIGURATION:?}\" ${FORCE_COLOR} ${ARCHS:?}\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7EC952B3650104D4C60CD5D5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D4983DA0F315FEEE9BAAE4D6 /* main.mm in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		38578A750EB477A50FB25856 /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ARCHS = (
+					arm64,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "toeic-go_iOS/toeic-go_iOS.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_BITCODE = NO;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\".\"",
+				);
+				INFOPLIST_FILE = "toeic-go_iOS/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = local.toeic.go;
+				PRODUCT_NAME = "TOEIC Go";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALID_ARCHS = arm64;
+			};
+			name = release;
+		};
+		4371D5E34D174C6192F9B91A /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = debug;
+		};
+		9D4F9F6B6631D78639A9356A /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = release;
+		};
+		E2B42B0691F23B86C2E7F9BC /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ARCHS = (
+					arm64,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "toeic-go_iOS/toeic-go_iOS.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_BITCODE = NO;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\".\"",
+				);
+				INFOPLIST_FILE = "toeic-go_iOS/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = local.toeic.go;
+				PRODUCT_NAME = "TOEIC Go";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALID_ARCHS = arm64;
+			};
+			name = debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3D3CE68BCCB1CDAB28E03B02 /* Build configuration list for PBXNativeTarget "toeic-go_iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E2B42B0691F23B86C2E7F9BC /* debug */,
+				38578A750EB477A50FB25856 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		483D31FDB554DFE97F7BC5F6 /* Build configuration list for PBXProject "toeic-go" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4371D5E34D174C6192F9B91A /* debug */,
+				9D4F9F6B6631D78639A9356A /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 0518F397F7DBCF72DC2104B4 /* Project object */;
+}
