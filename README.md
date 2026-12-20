@@ -108,14 +108,14 @@
 
 | 平台 | 文件名 | 内容说明 | 适用场景 |
 | :--- | :--- | :--- | :--- |
-| **iPhone (iOS 15+)** | **`toeic-go-v0.4.0-ios-arm64.ipa`** | iPhone 专属未签名客户端（不含素材，需配合下方 `resources-*.zip` 导入） | **iPhone 自用推荐**：配合免费 Apple ID + SideStore / AltStore 安装，详见 [iPhone安装与SideStore续签指南](docs/iPhone安装与SideStore续签指南.md) |
-| **Windows** | **`toeic-go-v0.4.0-win64-full.zip`** | 主程序 `toeic-go.exe` + **听力+阅读完整离线素材**（含 607 段语音、541 张配图、25 篇手册） | **听读全科推荐**：解压直接双击 `toeic-go.exe` 开箱即用（Part 1–7） |
-| **Windows** | **`toeic-go-v0.4.0-win64-reading.zip`** | 主程序 `toeic-go.exe` + **仅阅读轻量素材**（0 音频、体积最小） | **仅刷阅读推荐**：极致轻量，后续可随时热导入完整包解锁听力 |
-| **Windows** | **`toeic-go-v0.4.0-win64.zip`** | 仅包含主程序 `toeic-go.exe`（不含素材） | **老用户升级推荐**：直接覆盖旧版 exe，无损保留原有素材与 `data/` |
-| **macOS (M 芯片)** | **`toeic-go-v0.4.0-macos-arm64-full.dmg`** | `TOEIC Go.app` + **内置听力+阅读完整素材**（后端零重编码兼容 Opus 语音） | **Apple Silicon (M1–M4) 开箱即用听读全科推荐** |
-| **macOS (M 芯片)** | **`toeic-go-v0.4.0-macos-arm64-reading.dmg`** | `TOEIC Go.app` + **内置仅阅读轻量素材** | **Apple Silicon 仅刷阅读轻量推荐** |
-| **macOS (M 芯片)** | **`toeic-go-v0.4.0-macos-arm64.dmg`** | 纯客户端 `TOEIC Go.app`（约 6 MB，不含素材） | **老用户覆盖升级**，或首次启动后拖入下方 `resources-*.zip` 导入 |
-| **macOS (Intel)** | **`toeic-go-v0.4.0-macos-x64-*.dmg`** | Intel Mac 版（同样提供 `full` / `reading` / 纯客户端三种形态） | **Intel 芯片 Mac 用户** |
+| **iPhone (iOS 15+)** | **`toeic-go-v0.4.1-ios-arm64.ipa`** | iPhone 专属未签名客户端（不含素材，需配合下方 `resources-*.zip` 导入） | **iPhone 自用推荐**：配合免费 Apple ID + SideStore / AltStore 安装，详见 [iPhone安装与SideStore续签指南](docs/iPhone安装与SideStore续签指南.md) |
+| **Windows** | **`toeic-go-v0.4.1-win64-full.zip`** | 主程序 `toeic-go.exe` + **听力+阅读完整离线素材**（含 607 段语音、541 张配图、25 篇手册） | **听读全科推荐**：解压直接双击 `toeic-go.exe` 开箱即用（Part 1–7） |
+| **Windows** | **`toeic-go-v0.4.1-win64-reading.zip`** | 主程序 `toeic-go.exe` + **仅阅读轻量素材**（0 音频、体积最小） | **仅刷阅读推荐**：极致轻量，后续可随时热导入完整包解锁听力 |
+| **Windows** | **`toeic-go-v0.4.1-win64.zip`** | 仅包含主程序 `toeic-go.exe`（不含素材） | **老用户升级推荐**：直接覆盖旧版 exe，无损保留原有素材与 `data/` |
+| **macOS (M 芯片)** | **`toeic-go-v0.4.1-macos-arm64-full.dmg`** | `TOEIC Go.app` + **内置听力+阅读完整素材**（后端零重编码兼容 Opus 语音） | **Apple Silicon (M1–M4) 开箱即用听读全科推荐** |
+| **macOS (M 芯片)** | **`toeic-go-v0.4.1-macos-arm64-reading.dmg`** | `TOEIC Go.app` + **内置仅阅读轻量素材** | **Apple Silicon 仅刷阅读轻量推荐** |
+| **macOS (M 芯片)** | **`toeic-go-v0.4.1-macos-arm64.dmg`** | 纯客户端 `TOEIC Go.app`（约 6 MB，不含素材） | **老用户覆盖升级**，或首次启动后拖入下方 `resources-*.zip` 导入 |
+| **macOS (Intel)** | **`toeic-go-v0.4.1-macos-x64-*.dmg`** | Intel Mac 版（同样提供 `full` / `reading` / 纯客户端三种形态） | **Intel 芯片 Mac 用户** |
 | **三端通用素材** | **`resources-full.zip`** | 纯离线素材包（**听力+阅读**：4,619 题、607 段语音、57k 词典、6.2k 核心词、25 篇手册） | **Windows / macOS / iPhone 通用热导入**：桌面拖入窗口，iPhone 放入「文件 → TOEIC Go」或局域网 URL 导入 |
 | **三端通用素材** | **`resources-reading.zip`** | 纯离线素材包（**仅阅读**：3,506 题、57k 词典、6.2k 核心词、24 篇阅读手册，无音频） | **仅阅读素材独立更新** |
 

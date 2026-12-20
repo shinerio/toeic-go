@@ -1,6 +1,6 @@
 [package]
 name = "toeic-go"
-version = "0.4.0"
+version = "0.4.1"
 description = "Cross-platform (Windows, macOS & iOS) offline TOEIC Listening & Reading prep client"
 authors = ["self"]
 edition = "2021"

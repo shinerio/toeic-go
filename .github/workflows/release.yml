@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to publish (e.g. v0.4.0)"
+        description: "Release tag to publish (e.g. v0.4.1)"
         required: true
         type: string
 
@@ -109,9 +109,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Run Rust Ogg Opus -> CAF remux tests
+      - name: Run Rust unit tests (audio remux, proxy, resource importer)
         if: matrix.target == 'aarch64-apple-darwin'
-        run: cargo test --manifest-path src-tauri/Cargo.toml audio_remux
+        run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Download shared offline resource packs
         run: |
@@ -228,19 +228,18 @@ jobs:
           VER="${TAG#v}"
           NOTES_FILE="$(mktemp)"
           cat <<EOF > "$NOTES_FILE"
-          ## TOEIC Go ${TAG} — 新增 iPhone (iOS) 客户端支持（Windows / macOS / iOS 三端）
+          ## TOEIC Go ${TAG} — 支持网络代理配置与分功能独立代理开关
 
           ### 核心更新
-          - **新增 iPhone (iOS 15+) 原生客户端（\`arm64\` 未签名 \`.ipa\`）**：适配免费 Apple ID + **SideStore / AltStore** 自签安装与手机端 7 天无线续签，完整复用离线刷题、听力播放、全真模考、错题本、单词库、核心词表、个人笔记、速查手册、AI 讲解与 GitHub Gist 三端同步。
-          - **iPhone 专属触屏与竖屏交互重构**：
-            - 全新底部 5 项 Tab 导航栏 + 安全区（灵动岛 / Home 条）适配；
-            - Part 1 照片置顶，Part 3 / 4 / 6 / 7 采用「材料 / 原文 ↔ 题目作答」顶部 2-Tab 切换；
-            - 触屏长按划词查词与 AI 词汇精讲改为底部 Bottom Sheet，彻底避开 iOS 系统原生长按菜单遮挡；
-            - 听力 \`.ogg\` (Opus) 沿用 Rust 侧零重编码 \`.caf\` 封装，在 iOS WKWebView 原生流畅播放。
-          - **iPhone 离线素材包双途径导入**：
-            - **文件 App / AirDrop**：开启 \`UIFileSharingEnabled\`，把 \`resources-full.zip\` 或 \`resources-reading.zip\` 放入「文件 → 我的 iPhone → TOEIC Go」即可在 App 内一键扫描导入；
-            - **局域网直下**：支持在 App 内直接输入 HTTP/HTTPS 链接流式下载素材包并自动解压。
-          - **Windows & macOS 桌面端零回归**：保留全部桌面特性与原有用户数据无损升级。
+          - **新增「设置 → 网络代理」面板（Windows / macOS / iOS 三端通用）**：
+            - 支持 **使用系统代理**（自动检测环境变量、macOS 系统网络设置与 Windows 注册表代理）、**自定义代理**（支持 \`http://\`、\`https://\`、\`socks4://\`、\`socks5://\`、\`socks5h://\` 及带认证地址）与 **关闭代理** 三种模式；
+            - 支持配置 **绕过代理列表（No Proxy）**（默认绕过 \`localhost,127.0.0.1\`），保护本地 Ollama 与局域网服务；
+            - 内置 **系统代理实时检测** 与 **代理连通性测试**，便于即时排查代理配置。
+          - **按功能分开控制是否使用代理**：
+            - **AI 私教模型**（逐题讲解、划词词汇教学、闪卡精讲与连接测试）、**Git / GitHub Gist 同步**（手动/定时备份、换机恢复与 Token 校验）、**在线素材包下载** 均提供独立开关；
+            - 关闭某功能代理开关即强制直连（忽略系统代理与环境变量），并同步在「AI 私教接口」与「云备份与素材」卡片内嵌快捷开关；
+            - 代理配置与开关仅存本机 \`data/user.db\`，不随 Gist 备份上传，避免跨设备覆盖或泄露代理凭证。
+          - **老用户无损升级**：覆盖客户端后自动幂等迁移新配置，保留全部刷题进度、错题本、生词库与笔记。
 
           ### 下载说明
           | 平台 | 文件名 | 说明 |
@@ -269,9 +268,9 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
-            gh release edit "$TAG" --title "${TAG} - 新增 iPhone (iOS) 客户端支持（Windows / macOS / iOS 三端）" --notes-file "$NOTES_FILE"
+            gh release edit "$TAG" --title "${TAG} - 网络代理配置与分功能代理开关" --notes-file "$NOTES_FILE"
           else
             gh release create "$TAG" release-assets/* \
-              --title "${TAG} - 新增 iPhone (iOS) 客户端支持（Windows / macOS / iOS 三端）" \
+              --title "${TAG} - 网络代理配置与分功能代理开关" \
               --notes-file "$NOTES_FILE"
           fi
