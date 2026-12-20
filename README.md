@@ -1,6 +1,6 @@
-# TOEIC Go — 轻量离线托业听读备考桌面端
+# TOEIC Go — 轻量离线托业听读备考客户端
 
-**TOEIC Go** 是一款支持 **Windows 与 macOS 双端**的**轻量化、纯离线、极简专注**托业（TOEIC）听读全科备考桌面端，提供 **「听力+阅读完整版」** 与 **「仅阅读轻量版」** 两种开箱即用发行包（Windows 绿色免安装，macOS 原生 `.dmg`）。集真题套卷（Part 1–7）、听力盲听与原文重播、专项刷题、五模式全真模考、科学错题本、离线划词发音与 AI 词汇教学、核心分级词库与闪卡 AI 精讲、速查手册、个人笔记、开机自启与多 Part 混合定时提醒、可选 AI 逐题私教于一体。
+**TOEIC Go** 是一款支持 **Windows、macOS 与 iPhone (iOS) 三端**的**轻量化、纯离线、极简专注**托业（TOEIC）听读全科备考客户端，提供 **「听力+阅读完整版」** 与 **「仅阅读轻量版」** 两种开箱即用发行包（Windows 绿色免安装、macOS 原生 `.dmg`、iPhone SideStore/AltStore 未签名 `.ipa`）。集真题套卷（Part 1–7）、听力盲听与原文重播、专项刷题、五模式全真模考、科学错题本、离线划词发音与 AI 词汇教学、核心分级词库与闪卡 AI 精讲、速查手册、个人笔记、开机自启与多 Part 混合定时提醒、可选 AI 逐题私教于一体。
 
 ![TOEIC Go 听读备考工作台](docs/screenshots/01-home.png)
 
@@ -102,25 +102,27 @@
 
 ## 快速上手
 
-### 下载与启动（Windows / macOS）
+### 下载与启动（Windows / macOS / iPhone）
 
-在 GitHub **Releases** 页面提供 Windows 便携包、macOS 原生 `.dmg`（Apple Silicon `arm64` / Intel `x64`）以及双端通用的独立离线素材包，按需选择即可：
+在 GitHub **Releases** 页面提供 Windows 便携包、macOS 原生 `.dmg`（Apple Silicon `arm64` / Intel `x64`）、iPhone 未签名 `.ipa`（SideStore / AltStore 自签安装）以及三端通用的独立离线素材包，按需选择即可：
 
 | 平台 | 文件名 | 内容说明 | 适用场景 |
 | :--- | :--- | :--- | :--- |
-| **Windows** | **`toeic-go-v0.3.0-win64-full.zip`** | 主程序 `toeic-go.exe` + **听力+阅读完整离线素材**（含 607 段语音、541 张配图、25 篇手册） | **听读全科推荐**：解压直接双击 `toeic-go.exe` 开箱即用（Part 1–7） |
-| **Windows** | **`toeic-go-v0.3.0-win64-reading.zip`** | 主程序 `toeic-go.exe` + **仅阅读轻量素材**（0 音频、体积最小） | **仅刷阅读推荐**：极致轻量，后续可随时热导入完整包解锁听力 |
-| **Windows** | **`toeic-go-v0.3.0-win64.zip`** | 仅包含主程序 `toeic-go.exe`（不含素材） | **老用户升级推荐**：直接覆盖旧版 exe，无损保留原有素材与 `data/` |
-| **macOS (M 芯片)** | **`toeic-go-v0.3.0-macos-arm64-full.dmg`** | `TOEIC Go.app` + **内置听力+阅读完整素材**（后端零重编码兼容 Opus 语音） | **Apple Silicon (M1–M4) 开箱即用听读全科推荐** |
-| **macOS (M 芯片)** | **`toeic-go-v0.3.0-macos-arm64-reading.dmg`** | `TOEIC Go.app` + **内置仅阅读轻量素材** | **Apple Silicon 仅刷阅读轻量推荐** |
-| **macOS (M 芯片)** | **`toeic-go-v0.3.0-macos-arm64.dmg`** | 纯客户端 `TOEIC Go.app`（约 6 MB，不含素材） | **老用户覆盖升级**，或首次启动后拖入下方 `resources-*.zip` 导入 |
-| **macOS (Intel)** | **`toeic-go-v0.3.0-macos-x64-*.dmg`** | Intel Mac 版（同样提供 `full` / `reading` / 纯客户端三种形态） | **Intel 芯片 Mac 用户** |
-| **双端通用素材** | **`resources-full.zip`** | 纯离线素材包（**听力+阅读**：4,619 题、607 段语音、57k 词典、6.2k 核心词、25 篇手册） | **Windows / macOS 通用热导入**：拖入窗口或在「设置 → 离线素材包管理」导入 |
-| **双端通用素材** | **`resources-reading.zip`** | 纯离线素材包（**仅阅读**：3,506 题、57k 词典、6.2k 核心词、24 篇阅读手册，无音频） | **仅阅读素材独立更新** |
+| **iPhone (iOS 15+)** | **`toeic-go-v0.4.0-ios-arm64.ipa`** | iPhone 专属未签名客户端（不含素材，需配合下方 `resources-*.zip` 导入） | **iPhone 自用推荐**：配合免费 Apple ID + SideStore / AltStore 安装，详见 [iPhone安装与SideStore续签指南](docs/iPhone安装与SideStore续签指南.md) |
+| **Windows** | **`toeic-go-v0.4.0-win64-full.zip`** | 主程序 `toeic-go.exe` + **听力+阅读完整离线素材**（含 607 段语音、541 张配图、25 篇手册） | **听读全科推荐**：解压直接双击 `toeic-go.exe` 开箱即用（Part 1–7） |
+| **Windows** | **`toeic-go-v0.4.0-win64-reading.zip`** | 主程序 `toeic-go.exe` + **仅阅读轻量素材**（0 音频、体积最小） | **仅刷阅读推荐**：极致轻量，后续可随时热导入完整包解锁听力 |
+| **Windows** | **`toeic-go-v0.4.0-win64.zip`** | 仅包含主程序 `toeic-go.exe`（不含素材） | **老用户升级推荐**：直接覆盖旧版 exe，无损保留原有素材与 `data/` |
+| **macOS (M 芯片)** | **`toeic-go-v0.4.0-macos-arm64-full.dmg`** | `TOEIC Go.app` + **内置听力+阅读完整素材**（后端零重编码兼容 Opus 语音） | **Apple Silicon (M1–M4) 开箱即用听读全科推荐** |
+| **macOS (M 芯片)** | **`toeic-go-v0.4.0-macos-arm64-reading.dmg`** | `TOEIC Go.app` + **内置仅阅读轻量素材** | **Apple Silicon 仅刷阅读轻量推荐** |
+| **macOS (M 芯片)** | **`toeic-go-v0.4.0-macos-arm64.dmg`** | 纯客户端 `TOEIC Go.app`（约 6 MB，不含素材） | **老用户覆盖升级**，或首次启动后拖入下方 `resources-*.zip` 导入 |
+| **macOS (Intel)** | **`toeic-go-v0.4.0-macos-x64-*.dmg`** | Intel Mac 版（同样提供 `full` / `reading` / 纯客户端三种形态） | **Intel 芯片 Mac 用户** |
+| **三端通用素材** | **`resources-full.zip`** | 纯离线素材包（**听力+阅读**：4,619 题、607 段语音、57k 词典、6.2k 核心词、25 篇手册） | **Windows / macOS / iPhone 通用热导入**：桌面拖入窗口，iPhone 放入「文件 → TOEIC Go」或局域网 URL 导入 |
+| **三端通用素材** | **`resources-reading.zip`** | 纯离线素材包（**仅阅读**：3,506 题、57k 词典、6.2k 核心词、24 篇阅读手册，无音频） | **仅阅读素材独立更新** |
 
 > **数据保存路径**：
 > - **Windows**：自动在程序同级目录创建 `data/user.db`（绿色便携）。
 > - **macOS**：保存于 `~/Library/Application Support/TOEIC Go/data/user.db`（也支持环境变量 `TOEIC_GO_HOME` 自定义），日后拖入新版 `.app` 覆盖升级**无损保留全部学习记录**。
+> - **iPhone (iOS)**：保存于 App 沙盒 `Documents/data/user.db`（在 iPhone「文件 → 我的 iPhone → TOEIC Go」可见），通过 SideStore 覆盖续签或升级 `.ipa` **切勿卸载**即可无损保留个人数据与素材包，并可通过 GitHub Gist 与桌面端双向同步。
 > - **macOS 首次打开提示说明**：因开源免费分发未使用付费 Apple Developer 证书公证，首次打开若提示“无法验证开发者/已损坏”，在终端执行一次 `xattr -cr "/Applications/TOEIC Go.app"` 即可正常启动。
 > - **`data/` 仅存本地，永远不会随代码仓库或 Release 分发。**
 

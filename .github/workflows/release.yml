@@ -1,4 +1,4 @@
-name: Release (Windows & macOS)
+name: Release (Windows, macOS & iOS)
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to publish (e.g. v0.3.0)"
+        description: "Release tag to publish (e.g. v0.4.0)"
         required: true
         type: string
 
@@ -156,9 +156,56 @@ jobs:
           path: release/dist/*.dmg
           if-no-files-found: error
 
+  build-ios:
+    name: Build iOS (iPhone arm64 IPA)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable (aarch64-apple-ios)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ios-aarch64
+
+      - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: brew install xcodegen
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build & package unsigned iPhone IPA (SideStore / AltStore ready)
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          VER="${TAG#v}"
+          chmod +x scripts/build_ios_sidestore.sh
+          ./scripts/build_ios_sidestore.sh --version "$VER"
+          ls -lh release/dist/*.ipa
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-arm64
+          path: release/dist/*.ipa
+          if-no-files-found: error
+
   publish-release:
     name: Publish GitHub Release
-    needs: [build-windows, build-macos]
+    needs: [build-windows, build-macos, build-ios]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -181,21 +228,24 @@ jobs:
           VER="${TAG#v}"
           NOTES_FILE="$(mktemp)"
           cat <<EOF > "$NOTES_FILE"
-          ## TOEIC Go ${TAG} — Windows & macOS 跨平台双端支持
+          ## TOEIC Go ${TAG} — 新增 iPhone (iOS) 客户端支持（Windows / macOS / iOS 三端）
 
           ### 核心更新
-          - **新增 macOS 原生客户端（Apple Silicon \`arm64\` & Intel \`x64\`）**：与 Windows 复用同一套核心代码与离线素材包，完整支持刷题、听力、全真模考、错题本、生词本、核心词库、个人笔记、AI 流式讲解、速查手册与 GitHub Gist 自动备份。
-          - **macOS 听力 \`.ogg\` (Opus) 零重编码原生播放**：Rust 后端协议层内置纯 Rust Ogg Opus → Apple Core Audio Format (\`.caf\`) 无损封装与缓存，无需重做素材包，Windows / macOS 共用同一份 \`resources-full.zip\`。
-          - **macOS 原生桌面体验**：
-            - 原生 Overlay 红黄绿交通灯标题栏，前端自动适配 \`⌘ + K\` / \`⌘ + S\` 快捷键提示；
-            - 内置原生应用菜单（修复 WKWebView 输入框 \`⌘C / ⌘V / ⌘A / ⌘Z\` 及 \`⌘Q\` 安全刷盘退出）；
-            - 顶部菜单栏托盘与 Dock 点击重开支持、LaunchAgent 开机自启、原生文件选择器与 \`ditto\` 素材包导入；
-            - 用户数据默认存放在 \`~/Library/Application Support/TOEIC Go/data/user.db\`（支持 \`TOEIC_GO_HOME\` 覆盖），覆盖更新 \`.app\` 无损保留个人学习数据。
-          - **跨平台提醒小窗定位优化**：改用显示器 \`work_area()\` 定位右下角微任务弹窗，自动避让 Windows 任务栏与 macOS Dock。
+          - **新增 iPhone (iOS 15+) 原生客户端（\`arm64\` 未签名 \`.ipa\`）**：适配免费 Apple ID + **SideStore / AltStore** 自签安装与手机端 7 天无线续签，完整复用离线刷题、听力播放、全真模考、错题本、单词库、核心词表、个人笔记、速查手册、AI 讲解与 GitHub Gist 三端同步。
+          - **iPhone 专属触屏与竖屏交互重构**：
+            - 全新底部 5 项 Tab 导航栏 + 安全区（灵动岛 / Home 条）适配；
+            - Part 1 照片置顶，Part 3 / 4 / 6 / 7 采用「材料 / 原文 ↔ 题目作答」顶部 2-Tab 切换；
+            - 触屏长按划词查词与 AI 词汇精讲改为底部 Bottom Sheet，彻底避开 iOS 系统原生长按菜单遮挡；
+            - 听力 \`.ogg\` (Opus) 沿用 Rust 侧零重编码 \`.caf\` 封装，在 iOS WKWebView 原生流畅播放。
+          - **iPhone 离线素材包双途径导入**：
+            - **文件 App / AirDrop**：开启 \`UIFileSharingEnabled\`，把 \`resources-full.zip\` 或 \`resources-reading.zip\` 放入「文件 → 我的 iPhone → TOEIC Go」即可在 App 内一键扫描导入；
+            - **局域网直下**：支持在 App 内直接输入 HTTP/HTTPS 链接流式下载素材包并自动解压。
+          - **Windows & macOS 桌面端零回归**：保留全部桌面特性与原有用户数据无损升级。
 
           ### 下载说明
           | 平台 | 文件名 | 说明 |
           | :--- | :--- | :--- |
+          | **iPhone (iOS 15+)** | \`toeic-go-v${VER}-ios-arm64.ipa\` | 未签名真机安装包（SideStore / AltStore / Sideloadly 自签安装，导入下方 \`resources-*.zip\` 使用） |
           | **Windows** | \`toeic-go-v${VER}-win64-full.zip\` | 听读全科开箱即用便携版（Part 1–7） |
           | **Windows** | \`toeic-go-v${VER}-win64-reading.zip\` | 仅阅读轻量便携版（Part 5–7，零音频） |
           | **Windows** | \`toeic-go-v${VER}-win64.zip\` | 纯主程序升级包（覆盖旧版 exe，保留 \`resources/\` 与 \`data/\`） |
@@ -203,8 +253,13 @@ jobs:
           | **macOS (Apple Silicon)** | \`toeic-go-v${VER}-macos-arm64-reading.dmg\` | M1–M4 芯片仅阅读轻量版 |
           | **macOS (Apple Silicon)** | \`toeic-go-v${VER}-macos-arm64.dmg\` | M1–M4 芯片纯客户端（老用户升级或自行导入 \`resources-*.zip\`） |
           | **macOS (Intel)** | \`toeic-go-v${VER}-macos-x64-*.dmg\` | Intel Mac 版（含 \`full\` / \`reading\` / 纯客户端） |
-          | **双端通用素材** | \`resources-full.zip\` / \`resources-reading.zip\` | 独立离线素材包，Windows / macOS 均可在软件内直接拖入导入 |
+          | **三端通用素材** | \`resources-full.zip\` / \`resources-reading.zip\` | 独立离线素材包，Windows / macOS / iPhone 均可在软件内直接导入 |
 
+          > **iPhone (SideStore) 安装提示**：
+          > 1. 下载 \`toeic-go-v${VER}-ios-arm64.ipa\` 到 iPhone，开启 SideStore 所需本地环回 VPN 后在 SideStore 中点击 \`+\` 导入重签安装；
+          > 2. 首次打开后，将 \`resources-full.zip\`（或 \`resources-reading.zip\`）放入「文件 → 我的 iPhone → TOEIC Go」一键扫描导入（或通过局域网 URL 下载导入）；
+          > 3. 在「更多 → 设置中心」填入与桌面端相同的 GitHub Gist Token 即可三端同步进度；每 7 天在 SideStore 点击「Refresh All」覆盖续签（切勿卸载，个人数据全程保留）。
+          >
           > **macOS 首次打开提示说明**：开源免费分发未使用付费 Apple 开发者证书公证，首次启动若系统提示「已损坏」或「无法验证开发者」，在终端执行一次：
           > \`\`\`bash
           > xattr -cr "/Applications/TOEIC Go.app"
@@ -214,9 +269,9 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
-            gh release edit "$TAG" --title "${TAG} - 新增 macOS 原生客户端（Windows & macOS 双端支持）" --notes-file "$NOTES_FILE"
+            gh release edit "$TAG" --title "${TAG} - 新增 iPhone (iOS) 客户端支持（Windows / macOS / iOS 三端）" --notes-file "$NOTES_FILE"
           else
             gh release create "$TAG" release-assets/* \
-              --title "${TAG} - 新增 macOS 原生客户端（Windows & macOS 双端支持）" \
+              --title "${TAG} - 新增 iPhone (iOS) 客户端支持（Windows / macOS / iOS 三端）" \
               --notes-file "$NOTES_FILE"
           fi

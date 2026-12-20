@@ -33,9 +33,10 @@ npm run build:ios:sidestore
    - 仅支持 iPhone（`TARGETED_DEVICE_FAMILY = 1`）。
    - 开启 `UIFileSharingEnabled` 与 `LSSupportsOpeningDocumentsInPlace`（让 iPhone「文件」App 可见 `TOEIC Go` 文件夹）。
    - 允许局域网 HTTP 传输（方便从 Mac 局域网直接下载离线素材包）。
-3. 打包输出标准未签名安装包：
+3. 打包输出标准未签名安装包（也可以直接从 GitHub Releases 下载预构建好的 `toeic-go-v<版本>-ios-arm64.ipa`）：
    ```text
-   release/ios/TOEIC-Go-iPhone-SideStore.ipa
+   release/dist/toeic-go-v0.4.0-ios-arm64.ipa
+   release/ios/TOEIC-Go-iPhone-SideStore.ipa   # 本地兼容副本
    ```
 
 > **说明**：因为使用了 `--no-sign`，Mac 端**不需要**付费开发者证书，甚至不需要在 Xcode 中配置签名 Team；签名会在下一步由 iPhone 上的 SideStore 使用你的免费 Apple ID 自动完成。
