@@ -89,7 +89,7 @@ export function HomePage({
   };
 
   return (
-    <div className="h-full overflow-y-auto px-8 py-7">
+    <div className="h-full overflow-y-auto px-4 py-4 sm:px-8 sm:py-7">
       <div className="mx-auto max-w-5xl space-y-6">
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -119,7 +119,7 @@ export function HomePage({
         </div>
 
         {/* Summary Metric Cards */}
-        <div className="grid grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-3.5">
           <div className="surface-card rounded-xl p-4">
             <div className="flex items-center justify-between text-[12.5px] text-[var(--text-secondary)]">
               <span>今日完成</span>
@@ -452,7 +452,7 @@ export function HomePage({
                     <Headphones size={12} />
                     <span>听力专项（默认隐藏原文 · 点击即显原文并重播）</span>
                   </div>
-                  <div className="grid grid-cols-4 gap-2.5">
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                     {LISTENING_DRILL_PARTS.map((item) => {
                       const cnt = categories
                         .filter((c) => c.part === item.p)
@@ -486,7 +486,7 @@ export function HomePage({
                 {showListening && (
                   <div className="mb-1.5 text-[11.5px] text-[var(--text-muted)]">阅读专项</div>
                 )}
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
                   {READING_DRILL_PARTS.map((item) => {
                     const cnt = categories
                       .filter((c) => c.part === item.p)

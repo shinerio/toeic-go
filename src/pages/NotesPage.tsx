@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  ArrowLeft,
   Columns2,
   Edit3,
   Eye,
@@ -12,17 +13,19 @@ import {
 } from "lucide-react";
 import { MarkdownView } from "../components/MarkdownView";
 import { api } from "../lib/api";
-import { MOD_KEY_LABEL } from "../lib/platform";
+import { MOD_KEY_LABEL, useIsMobileLayout } from "../lib/platform";
 import type { UserNoteDto } from "../lib/types";
 
 const NOTE_CATEGORIES = ["全部", "AI 精讲", "刷题笔记", "语法总结", "词汇搭配", "模考复盘"];
 const EDIT_CATEGORIES = ["刷题笔记", "AI 精讲", "语法总结", "词汇搭配", "模考复盘"];
 
 export function NotesPage() {
+  const isMobile = useIsMobileLayout();
   const [notes, setNotes] = useState<UserNoteDto[]>([]);
   const [catFilter, setCatFilter] = useState("全部");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [mobileShowDetail, setMobileShowDetail] = useState(false);
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("刷题笔记");
@@ -48,13 +51,14 @@ export function NotesPage() {
     });
   }, [load]);
 
-  const selectNote = (note: UserNoteDto, nextMode?: "read" | "edit" | "split") => {
+  const selectNote = (note: UserNoteDto, nextMode?: "read" | "edit" | "split", openDetail = false) => {
     setSelectedId(note.id);
     setTitle(note.title);
     setCategory(note.category);
     setContent(note.content_md);
     setDirty(false);
     if (nextMode) setViewMode(nextMode);
+    if (openDetail) setMobileShowDetail(true);
   };
 
   const activeNote = notes.find((n) => n.id === selectedId) ?? null;
@@ -67,7 +71,7 @@ export function NotesPage() {
       null
     );
     await load();
-    selectNote(created, "edit");
+    selectNote(created, "edit", true);
   };
 
   const handleSave = useCallback(async () => {
@@ -106,14 +110,20 @@ export function NotesPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleSave]);
 
+  const showListPane = !isMobile || !mobileShowDetail;
+  const showDetailPane = !isMobile || mobileShowDetail;
+
   return (
     <div className="flex h-full overflow-hidden">
       {/* Left Note List */}
+      {showListPane && (
       <aside
         style={{
-          borderRight: "1px solid var(--border-subtle)",
+          borderRight: isMobile ? undefined : "1px solid var(--border-subtle)",
         }}
-        className="glass-chrome flex w-72 shrink-0 flex-col overflow-hidden"
+        className={`glass-chrome flex shrink-0 flex-col overflow-hidden ${
+          isMobile ? "w-full" : "w-72"
+        }`}
       >
         <div className="space-y-2.5 border-b border-[var(--border-subtle)] p-3.5">
           <div className="flex items-center justify-between">
@@ -172,7 +182,7 @@ export function NotesPage() {
               return (
                 <button
                   key={n.id}
-                  onClick={() => selectNote(n)}
+                  onClick={() => selectNote(n, undefined, true)}
                   style={{
                     backgroundColor: active ? "var(--bg-elevated)" : "transparent",
                     borderColor: active ? "var(--border-strong)" : "transparent",
@@ -202,9 +212,10 @@ export function NotesPage() {
           )}
         </div>
       </aside>
+      )}
 
       {/* Right Editor / Reader Workspace */}
-      {!activeNote ? (
+      {showDetailPane && (!activeNote ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]">
             <StickyNote size={22} strokeWidth={1.5} />
@@ -225,8 +236,17 @@ export function NotesPage() {
       ) : (
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Top toolbar */}
-          <div className="glass-chrome flex h-13 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-6">
-            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <div className="glass-chrome flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-2 sm:h-13 sm:flex-nowrap sm:gap-3 sm:px-6 sm:py-0">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
+              {isMobile && (
+                <button
+                  type="button"
+                  onClick={() => setMobileShowDetail(false)}
+                  className="btn-press flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)]"
+                >
+                  <ArrowLeft size={15} />
+                </button>
+              )}
               <input
                 value={title}
                 onChange={(e) => {
@@ -234,7 +254,7 @@ export function NotesPage() {
                   setDirty(true);
                 }}
                 placeholder="笔记标题"
-                className="min-w-0 flex-1 bg-transparent text-[15.5px] font-semibold text-[var(--text-primary)] outline-none"
+                className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold text-[var(--text-primary)] outline-none sm:text-[15.5px]"
               />
               <select
                 value={category}
@@ -250,7 +270,7 @@ export function NotesPage() {
                   </option>
                 ))}
               </select>
-              {activeNote.question_id && (
+              {!isMobile && activeNote.question_id && (
                 <span className="font-mono-num rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11.5px] text-[var(--text-secondary)]">
                   关联 {activeNote.question_id}
                 </span>
@@ -261,18 +281,23 @@ export function NotesPage() {
               {/* View mode toggle */}
               <div className="flex items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5">
                 {(
-                  [
-                    { id: "read", label: "阅读", icon: Eye },
-                    { id: "edit", label: "编辑", icon: Edit3 },
-                    { id: "split", label: "分屏", icon: Columns2 },
-                  ] as const
+                  isMobile
+                    ? [
+                        { id: "read", label: "阅读", icon: Eye },
+                        { id: "edit", label: "编辑", icon: Edit3 },
+                      ]
+                    : [
+                        { id: "read", label: "阅读", icon: Eye },
+                        { id: "edit", label: "编辑", icon: Edit3 },
+                        { id: "split", label: "分屏", icon: Columns2 },
+                      ]
                 ).map((m) => {
                   const Icon = m.icon;
                   const active = viewMode === m.id;
                   return (
                     <button
                       key={m.id}
-                      onClick={() => setViewMode(m.id)}
+                      onClick={() => setViewMode(m.id as "read" | "edit" | "split")}
                       style={{
                         backgroundColor: active ? "var(--bg-elevated)" : "transparent",
                         color: active ? "var(--text-primary)" : "var(--text-secondary)",
@@ -340,11 +365,11 @@ export function NotesPage() {
 
             {(viewMode === "read" || viewMode === "split") && (
               <div
-                className={`h-full overflow-y-auto px-7 py-6 ${
-                  viewMode === "split" ? "w-1/2" : "w-full"
+                className={`h-full overflow-y-auto px-3.5 py-4 sm:px-7 sm:py-6 ${
+                  viewMode === "split" && !isMobile ? "w-1/2" : "w-full"
                 }`}
               >
-                <div className="glass-reading mx-auto max-w-3xl rounded-2xl border border-[var(--border-subtle)] px-8 py-7 mb-10">
+                <div className="glass-reading mx-auto mb-10 max-w-3xl rounded-2xl border border-[var(--border-subtle)] px-4 py-5 sm:px-8 sm:py-7">
                   {content.trim() ? (
                     <MarkdownView content={content} />
                   ) : (
@@ -357,7 +382,7 @@ export function NotesPage() {
             )}
           </div>
         </div>
-      )}
+      ))}
     </div>
   );
 }

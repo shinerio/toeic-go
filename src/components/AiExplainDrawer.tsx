@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { BookmarkPlus, Check, Send, Sparkles, Trash2, X } from "lucide-react";
 import { MarkdownView } from "./MarkdownView";
 import { api } from "../lib/api";
+import { useIsMobileLayout } from "../lib/platform";
 import type { AiNoteDto } from "../lib/types";
 
 interface AiExplainDrawerProps {
@@ -20,6 +21,7 @@ export function AiExplainDrawer({
   userChosen,
   onClose,
 }: AiExplainDrawerProps) {
+  const isMobile = useIsMobileLayout();
   const [notes, setNotes] = useState<AiNoteDto[]>([]);
   const [streamingText, setStreamingText] = useState("");
   const [streaming, setStreaming] = useState(false);
@@ -157,12 +159,24 @@ export function AiExplainDrawer({
   if (!open) return null;
 
   return (
-    <div
-      style={{
-        borderLeft: "1px solid var(--border-strong)",
-      }}
-      className="glass-drawer animate-slide-left fixed bottom-0 right-0 top-20 z-40 flex w-[430px] max-w-[90vw] flex-col"
-    >
+    <>
+      {isMobile && (
+        <div
+          onClick={onClose}
+          className="glass-backdrop fixed inset-0 z-40"
+        />
+      )}
+      <div
+        style={{
+          borderLeft: isMobile ? undefined : "1px solid var(--border-strong)",
+          borderTop: isMobile ? "1px solid var(--border-strong)" : undefined,
+        }}
+        className={
+          isMobile
+            ? "glass-panel safe-bottom animate-slide-up fixed bottom-0 left-0 right-0 z-50 flex h-[82dvh] max-h-[82dvh] flex-col rounded-t-2xl"
+            : "glass-drawer animate-slide-left fixed bottom-0 right-0 top-20 z-40 flex w-[430px] max-w-[90vw] flex-col"
+        }
+      >
       {/* Header */}
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">
         <div className="flex items-center gap-2">
@@ -307,6 +321,7 @@ export function AiExplainDrawer({
           <Send size={14} />
         </button>
       </form>
-    </div>
+      </div>
+    </>
   );
 }

@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { useIsMobileLayout } from "../lib/platform";
 import { speakWord, stopSpeaking, type Accent } from "../lib/speech";
 import { MarkdownView } from "./MarkdownView";
 
@@ -71,6 +72,7 @@ export function WordSelectionPopover({
   autoPronounce = true,
   onAdded,
 }: WordSelectionPopoverProps) {
+  const isMobile = useIsMobileLayout();
   const [pop, setPop] = useState<PopState | null>(null);
   const [saving, setSaving] = useState(false);
   const [speakingAccent, setSpeakingAccent] = useState<Accent | null>(null);
@@ -149,6 +151,103 @@ export function WordSelectionPopover({
   }, []);
 
   useEffect(() => {
+    let selChangeTimer: number | null = null;
+    let lastLookupWord = "";
+
+    const inspectSelection = async () => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) {
+        if (!aiOpenRef.current) {
+          lastLookupWord = "";
+          setPop(null);
+        }
+        return;
+      }
+
+      const anchorEl =
+        sel.anchorNode instanceof HTMLElement
+          ? sel.anchorNode
+          : sel.anchorNode?.parentElement;
+      if (
+        anchorEl?.closest("[data-vocab-popover]") ||
+        anchorEl?.closest("input, textarea, select")
+      ) {
+        return;
+      }
+
+      const raw = sel.toString().trim();
+      // Match English word or short 1-4 word phrase anywhere in the app
+      if (
+        raw.length < 2 ||
+        raw.length > 44 ||
+        !/^[A-Za-z][A-Za-z\s'-]*[A-Za-z]$/.test(raw) ||
+        raw.split(/\s+/).length > 4
+      ) {
+        if (!aiOpenRef.current) setPop(null);
+        return;
+      }
+
+      if (isMobile && raw.toLowerCase() === lastLookupWord) {
+        return;
+      }
+      lastLookupWord = raw.toLowerCase();
+
+      const range = sel.getRangeAt(0);
+      const rect = range.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+
+      const context = extractContextSentence(sel, fallbackContext);
+      const x = Math.max(260, Math.min(window.innerWidth - 270, rect.left + rect.width / 2));
+      // If near top of viewport, show below the selection instead of clipping off-screen
+      const y = rect.top < 72 ? rect.bottom + 54 : rect.top - 10;
+
+      // Reset any prior AI card state when highlighting a new word
+      reqIdRef.current = null;
+      stopSpeaking();
+      setSpeakingAccent(null);
+      setAiOpen(false);
+      setAiContent("");
+      setAiStreaming(false);
+      setAiModel("");
+      setAiError(null);
+      setNoteSaved(false);
+      setNoteError(null);
+
+      const maybeAutoSpeak = (w: string) => {
+        if (!autoPronounceRef.current || !w.trim()) return;
+        setSpeakingAccent("us");
+        speakWord(w, "us", () => {
+          setSpeakingAccent((curr) => (curr === "us" ? null : curr));
+        });
+      };
+
+      try {
+        const info = await api.lookupWord(raw);
+        if (!info.word) return;
+        setPop({
+          word: info.word,
+          phonetic: info.phonetic,
+          meaning: info.meaning,
+          inBook: info.in_vocab_book,
+          context,
+          x,
+          y,
+        });
+        maybeAutoSpeak(info.word);
+      } catch {
+        setPop({
+          word: raw,
+          phonetic: "",
+          meaning: "",
+          inBook: false,
+          context,
+          x,
+          y,
+        });
+        maybeAutoSpeak(raw);
+      }
+    };
+
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest("[data-vocab-popover]")) return;
@@ -158,6 +257,7 @@ export function WordSelectionPopover({
     };
 
     const onMouseUp = (e: MouseEvent) => {
+      if (isMobile) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("[data-vocab-popover]")) return;
       if (
@@ -169,80 +269,21 @@ export function WordSelectionPopover({
         return;
       }
 
-      window.setTimeout(async () => {
-        const sel = window.getSelection();
-        if (!sel || sel.isCollapsed) {
-          if (!aiOpenRef.current) setPop(null);
-          return;
-        }
-
-        const raw = sel.toString().trim();
-        // Match English word or short 1-4 word phrase anywhere in the app
-        if (
-          raw.length < 2 ||
-          raw.length > 44 ||
-          !/^[A-Za-z][A-Za-z\s'-]*[A-Za-z]$/.test(raw) ||
-          raw.split(/\s+/).length > 4
-        ) {
-          if (!aiOpenRef.current) setPop(null);
-          return;
-        }
-
-        const range = sel.getRangeAt(0);
-        const rect = range.getBoundingClientRect();
-        if (rect.width === 0 && rect.height === 0) return;
-
-        const context = extractContextSentence(sel, fallbackContext);
-        const x = Math.max(260, Math.min(window.innerWidth - 270, rect.left + rect.width / 2));
-        // If near top of viewport, show below the selection instead of clipping off-screen
-        const y = rect.top < 72 ? rect.bottom + 54 : rect.top - 10;
-
-        // Reset any prior AI card state when highlighting a new word
-        reqIdRef.current = null;
-        stopSpeaking();
-        setSpeakingAccent(null);
-        setAiOpen(false);
-        setAiContent("");
-        setAiStreaming(false);
-        setAiModel("");
-        setAiError(null);
-        setNoteSaved(false);
-        setNoteError(null);
-
-        const maybeAutoSpeak = (w: string) => {
-          if (!autoPronounceRef.current || !w.trim()) return;
-          setSpeakingAccent("us");
-          speakWord(w, "us", () => {
-            setSpeakingAccent((curr) => (curr === "us" ? null : curr));
-          });
-        };
-
-        try {
-          const info = await api.lookupWord(raw);
-          if (!info.word) return;
-          setPop({
-            word: info.word,
-            phonetic: info.phonetic,
-            meaning: info.meaning,
-            inBook: info.in_vocab_book,
-            context,
-            x,
-            y,
-          });
-          maybeAutoSpeak(info.word);
-        } catch {
-          setPop({
-            word: raw,
-            phonetic: "",
-            meaning: "",
-            inBook: false,
-            context,
-            x,
-            y,
-          });
-          maybeAutoSpeak(raw);
-        }
+      window.setTimeout(() => {
+        void inspectSelection();
       }, 20);
+    };
+
+    // On iOS touch devices, `mouseup` does not reliably fire after long-press text selection.
+    // Debounced `selectionchange` handles native iOS drag handles cleanly.
+    const onSelectionChange = () => {
+      if (!isMobile) return;
+      if (selChangeTimer !== null) {
+        window.clearTimeout(selChangeTimer);
+      }
+      selChangeTimer = window.setTimeout(() => {
+        void inspectSelection();
+      }, 280);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -250,22 +291,27 @@ export function WordSelectionPopover({
     };
 
     const onScroll = () => {
-      if (!aiOpenRef.current) {
+      if (!aiOpenRef.current && !isMobile) {
         setPop((prev) => (prev ? null : prev));
       }
     };
 
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("mouseup", onMouseUp);
+    document.addEventListener("selectionchange", onSelectionChange);
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("scroll", onScroll, true);
     return () => {
+      if (selChangeTimer !== null) {
+        window.clearTimeout(selChangeTimer);
+      }
       document.removeEventListener("mousedown", onMouseDown);
       document.removeEventListener("mouseup", onMouseUp);
+      document.removeEventListener("selectionchange", onSelectionChange);
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("scroll", onScroll, true);
     };
-  }, [closeAll, fallbackContext, questionId]);
+  }, [closeAll, fallbackContext, isMobile, questionId]);
 
   if (!pop) return null;
 
@@ -363,17 +409,32 @@ export function WordSelectionPopover({
     );
 
     return (
-      <div
-        data-vocab-popover
-        style={{
-          left,
-          top,
-          width: cardWidth,
-          maxHeight: "min(520px, calc(100vh - 40px))",
-          borderColor: "var(--border-strong)",
-        }}
-        className="glass-panel animate-scale-in fixed z-50 flex flex-col overflow-hidden rounded-xl border"
-      >
+      <>
+        {isMobile && (
+          <div onClick={closeAll} className="glass-backdrop fixed inset-0 z-40" />
+        )}
+        <div
+          data-vocab-popover
+          style={
+            isMobile
+              ? {
+                  borderColor: "var(--border-strong)",
+                  maxHeight: "80dvh",
+                }
+              : {
+                  left,
+                  top,
+                  width: cardWidth,
+                  maxHeight: "min(520px, calc(100vh - 40px))",
+                  borderColor: "var(--border-strong)",
+                }
+          }
+          className={
+            isMobile
+              ? "glass-panel safe-bottom animate-slide-up fixed bottom-0 left-0 right-0 z-50 flex flex-col overflow-hidden rounded-t-2xl border-t"
+              : "glass-panel animate-scale-in fixed z-50 flex flex-col overflow-hidden rounded-xl border"
+          }
+        >
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2.5">
           <div className="min-w-0 flex items-baseline gap-2">
@@ -525,10 +586,105 @@ export function WordSelectionPopover({
           </div>
         </div>
       </div>
+      </>
     );
   }
 
-  // Compact Quick Lookup Bar
+  // Compact Quick Lookup Bar (Bottom Sheet on iPhone to avoid iOS native selection callout overlap)
+  if (isMobile) {
+    return (
+      <div
+        data-vocab-popover
+        style={{ borderColor: "var(--border-strong)" }}
+        className="glass-panel safe-bottom animate-slide-up fixed bottom-0 left-0 right-0 z-50 border-t px-4 pb-3.5 pt-3"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[15px] font-semibold text-[var(--text-primary)]">
+                {pop.word}
+              </span>
+              {pop.phonetic && (
+                <span className="font-mono-num text-[11.5px] text-[var(--text-muted)]">
+                  /{pop.phonetic}/
+                </span>
+              )}
+              {(["us", "uk"] as const).map((acc) => {
+                const active = speakingAccent === acc;
+                return (
+                  <button
+                    key={acc}
+                    type="button"
+                    onClick={() => handleSpeak(acc)}
+                    style={
+                      active
+                        ? {
+                            backgroundColor: "var(--accent-bg)",
+                            color: "var(--accent-fg)",
+                            borderColor: "var(--accent-bg)",
+                          }
+                        : undefined
+                    }
+                    className="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
+                  >
+                    <Volume2 size={11} />
+                    <span>{acc === "us" ? "美" : "英"}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[var(--text-secondary)]">
+              {pop.meaning || "本地词典暂无释义，收录后可补全"}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={closeAll}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => void triggerAiTeach()}
+            className="btn-press flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 text-[13px] font-medium text-[var(--text-primary)]"
+          >
+            <Sparkles size={13.5} className="text-[var(--guess-fg)]" />
+            <span>AI 词汇教学</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleAdd()}
+            style={{
+              backgroundColor: pop.inBook ? "var(--correct-bg)" : "var(--accent-bg)",
+              color: pop.inBook ? "var(--correct-fg)" : "var(--accent-fg)",
+              border: pop.inBook ? "1px solid var(--correct-border)" : "none",
+            }}
+            className="btn-press flex items-center justify-center gap-1.5 rounded-xl py-2 text-[13px] font-semibold"
+          >
+            {pop.inBook ? (
+              <>
+                <Check size={14} />
+                <span>已在词库</span>
+              </>
+            ) : (
+              <>
+                <Plus size={14} />
+                <span>加入生词本</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Compact Quick Lookup Bar (Desktop)
   return (
     <div
       data-vocab-popover

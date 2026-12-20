@@ -1,5 +1,5 @@
 mod ai;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
 mod audio_remux;
 mod backup;
 mod commands;
@@ -10,16 +10,21 @@ mod reminder;
 mod resources;
 
 use std::fs;
+#[cfg(not(target_os = "ios"))]
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 use std::sync::{Arc, Mutex};
 use tauri::{
     http::{header::CONTENT_TYPE, Response, StatusCode},
+    Manager,
+};
+#[cfg(not(target_os = "ios"))]
+use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    Emitter, Manager, WindowEvent,
+    Emitter, WindowEvent,
 };
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 #[cfg(target_os = "macos")]
 use tauri::menu::{PredefinedMenuItem, Submenu};
@@ -28,8 +33,10 @@ use db::DbState;
 use paths::AppPaths;
 use reminder::ReminderRuntimeState;
 
+#[cfg(not(target_os = "ios"))]
 static IS_QUITTING: AtomicBool = AtomicBool::new(false);
 
+#[cfg(not(target_os = "ios"))]
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
@@ -38,6 +45,7 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
+#[cfg(not(target_os = "ios"))]
 fn force_clean_quit(app: &tauri::AppHandle) {
     IS_QUITTING.store(true, Ordering::SeqCst);
     // Flush SQLite WAL cleanly before exit
@@ -61,7 +69,16 @@ fn force_clean_quit(app: &tauri::AppHandle) {
 
 #[tauri::command]
 fn quit_app(app: tauri::AppHandle) {
+    #[cfg(not(target_os = "ios"))]
     force_clean_quit(&app);
+    #[cfg(target_os = "ios")]
+    {
+        if let Some(db) = app.try_state::<DbState>() {
+            if let Ok(conn) = db.conn.lock() {
+                let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+            }
+        }
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -234,8 +251,8 @@ fn set_autostart_enabled(enabled: bool) -> Result<bool, String> {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn load_audio_for_macos(
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn load_audio_for_apple(
     audio_dir: &std::path::Path,
     fname: &str,
     cache: &Mutex<Option<(std::path::PathBuf, u64, Vec<u8>)>>,
@@ -299,17 +316,19 @@ fn load_audio_for_macos(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app_paths = AppPaths::resolve().expect("初始化应用数据目录失败");
-    let db_state = DbState::init(&app_paths).expect("初始化 SQLite 双库失败");
-    let paths_for_proto = app_paths.clone();
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     let caf_cache = Arc::new(Mutex::new(None::<(std::path::PathBuf, u64, Vec<u8>)>));
 
-    let app = tauri::Builder::default()
-        .manage(app_paths)
-        .manage(db_state)
+    let builder = tauri::Builder::default()
         .manage(ReminderRuntimeState::default())
-        .register_uri_scheme_protocol("toeicres", move |_ctx, request| {
+        .register_uri_scheme_protocol("toeicres", move |ctx, request| {
+            let Some(paths_for_proto) = ctx.app_handle().try_state::<AppPaths>() else {
+                return Response::builder()
+                    .status(StatusCode::SERVICE_UNAVAILABLE)
+                    .header(CONTENT_TYPE, "text/plain")
+                    .body(b"Initializing".to_vec())
+                    .unwrap();
+            };
             let path = request.uri().path().trim_start_matches('/');
             // 1. Safely serve images inside active resources/images/ with transparent .png/.jpg -> .webp fallback
             if let Some(raw_fname) = path.strip_prefix("images/") {
@@ -371,9 +390,9 @@ pub fn run() {
                     && !fname.contains('\\');
                 if valid_name {
                     let audio_dir = paths_for_proto.active_audio_dir();
-                    #[cfg(target_os = "macos")]
-                    let loaded = load_audio_for_macos(&audio_dir, &fname, &caf_cache);
-                    #[cfg(not(target_os = "macos"))]
+                    #[cfg(any(target_os = "macos", target_os = "ios"))]
+                    let loaded = load_audio_for_apple(&audio_dir, &fname, &caf_cache);
+                    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
                     let loaded: Option<(Vec<u8>, &'static str)> = {
                         let lower = fname.to_ascii_lowercase();
                         let mime = if lower.ends_with(".ogg") || lower.ends_with(".opus") {
@@ -451,12 +470,23 @@ pub fn run() {
                 .body(b"Not Found".to_vec())
                 .unwrap()
         })
-        .on_menu_event(|app, event| {
-            if event.id.as_ref() == "app_quit" {
-                force_clean_quit(app);
-            }
-        })
         .setup(|app| {
+            #[cfg(target_os = "ios")]
+            let app_paths = {
+                let root = app
+                    .path()
+                    .document_dir()
+                    .or_else(|_| app.path().app_data_dir())
+                    .map_err(|e| format!("无法解析 iOS 沙盒目录: {}", e))?;
+                AppPaths::resolve_from_root(root)?
+            };
+            #[cfg(not(target_os = "ios"))]
+            let app_paths = AppPaths::resolve()?;
+
+            let db_state = DbState::init(&app_paths)?;
+            app.manage(app_paths);
+            app.manage(db_state);
+
             // Native macOS application menu (enables Cmd+C/V/X/A/Z in WKWebView inputs + clean Cmd+Q exit)
             #[cfg(target_os = "macos")]
             {
@@ -502,80 +532,83 @@ pub fn run() {
                 app.set_menu(app_menu)?;
             }
 
-            // System Tray / macOS Menu Bar Icon with context menu
-            let show_i = MenuItem::with_id(app, "tray_show", "打开 TOEIC Go", true, None::<&str>)?;
-            let quick5_i =
-                MenuItem::with_id(app, "tray_quick5", "碎片刷 5 题 (错题优先)", true, None::<&str>)?;
-            let quit_i = MenuItem::with_id(app, "tray_quit", "退出程序", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_i, &quick5_i, &quit_i])?;
+            // System Tray / macOS Menu Bar Icon with context menu (desktop only)
+            #[cfg(not(target_os = "ios"))]
+            {
+                let show_i = MenuItem::with_id(app, "tray_show", "打开 TOEIC Go", true, None::<&str>)?;
+                let quick5_i =
+                    MenuItem::with_id(app, "tray_quick5", "碎片刷 5 题 (错题优先)", true, None::<&str>)?;
+                let quit_i = MenuItem::with_id(app, "tray_quit", "退出程序", true, None::<&str>)?;
+                let menu = Menu::with_items(app, &[&show_i, &quick5_i, &quit_i])?;
 
-            let mut builder = TrayIconBuilder::with_id("main-tray")
-                .tooltip("TOEIC Go · 托业备考")
-                .menu(&menu)
-                .show_menu_on_left_click(cfg!(target_os = "macos"))
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "tray_show" => show_main_window(app),
-                    "tray_quick5" => {
-                        let db = app.state::<DbState>();
-                        let sid_res = {
-                            let Ok(conn) = db.conn.lock() else { return };
-                            commands::create_reminder_session(&conn, 5, &[5], true, None)
-                        };
-                        show_main_window(app);
-                        if let Ok(sid) = sid_res {
-                            let _ = app.emit("reminder:open-session", sid);
+                let mut builder = TrayIconBuilder::with_id("main-tray")
+                    .tooltip("TOEIC Go · 托业备考")
+                    .menu(&menu)
+                    .show_menu_on_left_click(cfg!(target_os = "macos"))
+                    .on_menu_event(|app, event| match event.id.as_ref() {
+                        "tray_show" => show_main_window(app),
+                        "tray_quick5" => {
+                            let db = app.state::<DbState>();
+                            let sid_res = {
+                                let Ok(conn) = db.conn.lock() else { return };
+                                commands::create_reminder_session(&conn, 5, &[5], true, None)
+                            };
+                            show_main_window(app);
+                            if let Ok(sid) = sid_res {
+                                let _ = app.emit("reminder:open-session", sid);
+                            }
                         }
-                    }
-                    "tray_quit" => {
-                        force_clean_quit(app);
-                    }
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, event| {
-                    #[cfg(not(target_os = "macos"))]
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        show_main_window(tray.app_handle());
-                    }
-                    #[cfg(target_os = "macos")]
-                    {
-                        let _ = (tray, event);
-                    }
-                });
+                        "tray_quit" => {
+                            force_clean_quit(app);
+                        }
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray, event| {
+                        #[cfg(not(target_os = "macos"))]
+                        if let TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        } = event
+                        {
+                            show_main_window(tray.app_handle());
+                        }
+                        #[cfg(target_os = "macos")]
+                        {
+                            let _ = (tray, event);
+                        }
+                    });
 
-            if let Some(icon) = app.default_window_icon() {
-                builder = builder.icon(icon.clone());
-            }
-            let _tray = builder.build(app)?;
+                if let Some(icon) = app.default_window_icon() {
+                    builder = builder.icon(icon.clone());
+                }
+                let _tray = builder.build(app)?;
 
-            // If launched via OS auto-start (--autostart), start silently in tray when close_to_tray is enabled
-            let is_autostart = std::env::args().any(|a| a == "--autostart");
-            if is_autostart {
-                let close_to_tray = {
-                    let db = app.state::<DbState>();
-                    db.conn
-                        .lock()
-                        .ok()
-                        .and_then(|conn| {
-                            conn.query_row(
-                                "SELECT value FROM settings WHERE key = 'close_to_tray'",
-                                [],
-                                |r| r.get::<_, String>(0),
-                            )
+                // If launched via OS auto-start (--autostart), start silently in tray when close_to_tray is enabled
+                let is_autostart = std::env::args().any(|a| a == "--autostart");
+                if is_autostart {
+                    let close_to_tray = {
+                        let db = app.state::<DbState>();
+                        db.conn
+                            .lock()
                             .ok()
-                        })
-                        .map(|v| v == "1")
-                        .unwrap_or(true)
-                };
-                if close_to_tray {
-                    if let Some(win) = app.get_webview_window("main") {
-                        let _ = win.hide();
+                            .and_then(|conn| {
+                                conn.query_row(
+                                    "SELECT value FROM settings WHERE key = 'close_to_tray'",
+                                    [],
+                                    |r| r.get::<_, String>(0),
+                                )
+                                .ok()
+                            })
+                            .map(|v| v == "1")
+                            .unwrap_or(true)
+                    };
+                    if close_to_tray {
+                        if let Some(win) = app.get_webview_window("main") {
+                            let _ = win.hide();
+                        }
+                        reminder::on_enter_tray(app.handle());
                     }
-                    reminder::on_enter_tray(app.handle());
                 }
             }
 
@@ -583,6 +616,14 @@ pub fn run() {
             reminder::spawn_scheduler(app.handle().clone());
             backup::spawn_auto_backup_scheduler(app.handle().clone());
             Ok(())
+        });
+
+    #[cfg(not(target_os = "ios"))]
+    let builder = builder
+        .on_menu_event(|app, event| {
+            if event.id.as_ref() == "app_quit" {
+                force_clean_quit(app);
+            }
         })
         .on_window_event(|window, event| {
             if window.label() == "main" {
@@ -616,14 +657,18 @@ pub fn run() {
                     }
                 }
             }
-        })
+        });
+
+    let app = builder
         .invoke_handler(tauri::generate_handler![
             quit_app,
             get_autostart_enabled,
             set_autostart_enabled,
             resources::get_resource_status,
             resources::pick_resources_zip,
+            resources::list_inbox_zips,
             resources::import_resources_zip,
+            resources::import_resources_from_url,
             commands::get_app_overview,
             commands::list_tests_progress,
             commands::list_categories,
@@ -696,6 +741,7 @@ pub fn run() {
                 show_main_window(app_handle);
             }
         }
+        #[cfg(not(target_os = "ios"))]
         tauri::RunEvent::ExitRequested { .. } => {
             if !IS_QUITTING.swap(true, Ordering::SeqCst) {
                 if let Some(db) = app_handle.try_state::<DbState>() {
@@ -706,6 +752,16 @@ pub fn run() {
                 let _ = app_handle.remove_tray_by_id("main-tray");
             }
         }
-        _ => {}
+        #[cfg(target_os = "ios")]
+        tauri::RunEvent::ExitRequested { .. } => {
+            if let Some(db) = app_handle.try_state::<DbState>() {
+                if let Ok(conn) = db.conn.lock() {
+                    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+                }
+            }
+        }
+        _ => {
+            let _ = app_handle;
+        }
     });
 }

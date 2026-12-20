@@ -24,8 +24,14 @@ impl AppPaths {
     ///   preserves `data/user.db` untouched, while falling back to bundled
     ///   `TOEIC Go.app/Contents/Resources/resources/` when user has not imported a custom pack.
     /// Does NOT fail if `resources/bank.db` is missing so standalone app can boot into the resource importer.
+    #[allow(dead_code)]
     pub fn resolve() -> Result<Self, String> {
         let root_dir = Self::detect_root()?;
+        Self::resolve_from_root(root_dir)
+    }
+
+    /// Resolve application paths under an explicit root directory (used by iOS sandbox Documents/).
+    pub fn resolve_from_root(root_dir: PathBuf) -> Result<Self, String> {
         let resources_dir = root_dir.join("resources");
         let bundled_resources_dir = Self::detect_bundled_resources_dir();
         let data_dir = root_dir.join("data");
@@ -38,7 +44,9 @@ impl AppPaths {
         // Ensure data/ exists and is writable
         #[cfg(target_os = "macos")]
         let dir_hint = "~/Library/Application Support/TOEIC Go";
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "ios")]
+        let dir_hint = "App Sandbox Documents/";
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
         let dir_hint = r"D:\Tools\toeic-go";
 
         fs::create_dir_all(&data_dir).map_err(|e| {
@@ -107,12 +115,24 @@ impl AppPaths {
             }
             None
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "ios")]
+        {
+            let exe_path = std::env::current_exe().ok()?;
+            // Inside TOEIC Go.app/toeic-go -> TOEIC Go.app/resources
+            let app_bundle = exe_path.parent()?;
+            let candidate = app_bundle.join("resources");
+            if candidate.exists() {
+                return Some(candidate);
+            }
+            None
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
         {
             None
         }
     }
 
+    #[allow(dead_code)]
     fn detect_root() -> Result<PathBuf, String> {
         // 1. Explicit override (works on all OSes)
         if let Ok(home) = std::env::var("TOEIC_GO_HOME") {

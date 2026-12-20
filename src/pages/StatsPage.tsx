@@ -41,7 +41,7 @@ export function StatsPage({
   const vocabRate = vocabTotal > 0 ? Math.round((stats.vocab_mastered / vocabTotal) * 100) : 0;
 
   return (
-    <div className="h-full overflow-y-auto px-8 py-7">
+    <div className="h-full overflow-y-auto px-4 py-4 sm:px-8 sm:py-7">
       <div className="mx-auto max-w-5xl space-y-6">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight">统计看板与弱项诊断</h1>
@@ -51,7 +51,7 @@ export function StatsPage({
         </div>
 
         {/* Top KPI Cards */}
-        <div className="grid grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-3.5">
           <div className="surface-card rounded-xl p-4">
             <div className="flex items-center justify-between text-[12px] text-[var(--text-secondary)]">
               <span>累计作答</span>
@@ -139,7 +139,9 @@ export function StatsPage({
         {/* Per-Part Accuracy & Speed Redline */}
         <div
           className={
-            stats.part_stats.length > 3 ? "grid grid-cols-4 gap-3.5" : "grid grid-cols-3 gap-3.5"
+            stats.part_stats.length > 3
+              ? "grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-3.5"
+              : "grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-3.5"
           }
         >
           {stats.part_stats.map((p) => {
